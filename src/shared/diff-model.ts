@@ -25,14 +25,18 @@ export function sourceLines(text: string): DiffLine[] {
 }
 // Myers shortest edit path. Bound trace memory for unrelated files; a coarse
 // replacement is still exact and never omits content from either side.
-function operations(a: DiffLine[], b: DiffLine[]): DiffRow[] {
+function operations(
+  a: DiffLine[],
+  b: DiffLine[],
+  sameLine = (old: DiffLine, next: DiffLine) => old.text === next.text,
+): DiffRow[] {
   let prefix = 0;
-  while (prefix < a.length && prefix < b.length && a[prefix].text === b[prefix].text) prefix++;
+  while (prefix < a.length && prefix < b.length && sameLine(a[prefix], b[prefix])) prefix++;
   let suffix = 0;
   while (
     suffix < a.length - prefix &&
     suffix < b.length - prefix &&
-    a[a.length - 1 - suffix].text === b[b.length - 1 - suffix].text
+    sameLine(a[a.length - 1 - suffix], b[b.length - 1 - suffix])
   )
     suffix++;
   const left = a.slice(prefix, a.length - suffix),
@@ -52,7 +56,7 @@ function operations(a: DiffLine[], b: DiffLine[]): DiffRow[] {
           ? (frontier.get(k + 1) ?? 0)
           : (frontier.get(k - 1) ?? 0) + 1;
       let y = x - k;
-      while (x < left.length && y < right.length && left[x].text === right[y].text) {
+      while (x < left.length && y < right.length && sameLine(left[x], right[y])) {
         x++;
         y++;
       }
@@ -104,6 +108,51 @@ function operations(a: DiffLine[], b: DiffLine[]): DiffRow[] {
       .map((old, i): DiffRow => ({ kind: 'context', old, new: b[b.length - suffix + i] })),
   ];
 }
+
+/** Re-align an unterminated last line for the editor without changing its patch. */
+export function diffViewRows(rows: DiffRow[]): DiffRow[] {
+  // Only the final change block can contain an unmatched, unterminated line.
+  const start = rows.findLastIndex((row) => row.kind === 'context') + 1;
+  const tail = rows.slice(start);
+  if (!tail.some((row) => !(row.old ?? row.new)?.text.endsWith('\n'))) return rows;
+
+  const old = tail.flatMap((row) => (row.old ? [row.old] : []));
+  const next = tail.flatMap((row) => (row.new ? [row.new] : []));
+  if (!old.length || !next.length) return rows;
+
+  const aligned = operations(
+    old,
+    next,
+    (left, right) =>
+      left.text === right.text ||
+      left.text.replace(/\r?\n$/, '') === right.text ||
+      left.text === right.text.replace(/\r?\n$/, ''),
+  );
+  const last = aligned.at(-1);
+  if (last?.old && last.new && last.old.text !== last.new.text) {
+    // A lone final line break occupies its own empty editor row. Its text
+    // and offsets still refer to the actual LF or CRLF in the source.
+    const added = last.new.text.endsWith('\n');
+    const line = added ? last.new : last.old;
+    const body = line.text.replace(/\r?\n$/, '');
+    const offset = line.start + body.length;
+    const bodyLine = { ...line, text: body, end: offset };
+    const ending = {
+      ...line,
+      text: line.text.slice(body.length),
+      start: offset,
+      number: line.number + 1,
+    };
+    aligned.splice(
+      -1,
+      1,
+      { kind: 'context', old: added ? last.old : bodyLine, new: added ? bodyLine : last.new },
+      added ? { kind: 'add', new: ending } : { kind: 'delete', old: ending },
+    );
+  }
+  return [...rows.slice(0, start), ...aligned];
+}
+
 /** Consecutive edited rows form one block; unchanged context ends it. */
 export function diffBlocks(rows: readonly DiffRow[]): DiffRow[][] {
   const blocks: DiffRow[][] = [];

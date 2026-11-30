@@ -1,9 +1,61 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createDiffModel } from '../src/shared/diff-model.ts';
+import { createDiffModel, diffChanges, diffViewRows } from '../src/shared/diff-model.ts';
 import { diffPresentation } from '../src/ui/diff-presentation.ts';
 
-const present = (old: string, next: string) => diffPresentation(createDiffModel(old, next).rows);
+const present = (old: string, next: string) =>
+  diffPresentation(diffViewRows(createDiffModel(old, next).rows));
+
+void test('appending a paragraph keeps the unterminated original line as context in both layouts', () => {
+  const old = '原句。';
+  const next = `${old}\n\n新增说明。\n核对方法。`;
+  const model = createDiffModel(old, next);
+  const rows = diffViewRows(model.rows);
+  const { split, unified } = diffPresentation(rows);
+  assert.deepEqual(
+    split.map((row) => [row.old?.kind, row.new?.kind]),
+    [
+      ['context', 'context'],
+      [undefined, 'add'],
+      [undefined, 'add'],
+      [undefined, 'add'],
+    ],
+  );
+  assert.deepEqual(
+    unified.map(({ cell }) => cell.kind),
+    ['context', 'add', 'add', 'add'],
+  );
+  assert.equal(unified[0].oldContext?.text, old);
+  assert.equal(unified[0].cell.line.text, `${old}\n`);
+  assert.deepEqual(
+    diffChanges(rows).map((change) => change.new?.number),
+    [2],
+  );
+  assert.deepEqual(diffViewRows(model.hunks[0].rows), rows);
+  assert.match(model.hunks[0].patch, /-原句。\n\\ No newline at end of file\n\+原句。\n\+\n/);
+});
+
+void test('a change to only the final line break is an empty editor row at its source offsets', () => {
+  const body = '前文\n原句。';
+  for (const ending of ['\n', '\r\n']) {
+    for (const [before, after, side, kind] of [
+      [body, body + ending, 'new', 'add'],
+      [body + ending, body, 'old', 'delete'],
+    ] as const) {
+      const { split, unified } = present(before, after);
+      assert.equal(split[1].old?.kind, 'context');
+      assert.equal(split[1].new?.kind, 'context');
+      assert.deepEqual(split[2][side], {
+        kind,
+        spans: [],
+        line: { text: ending, start: body.length, end: body.length + ending.length, number: 3 },
+      });
+      assert.equal(unified[2].cell.kind, kind);
+      assert.equal(unified[2].side, side);
+    }
+  }
+  assert.equal(present('原句。', '原句。 \n').split[0].new?.kind, 'modify');
+});
 
 void test('replacement highlights changed words on both sides without coloring their common suffix', () => {
   const { split } = present(

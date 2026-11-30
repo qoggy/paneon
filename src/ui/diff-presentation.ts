@@ -176,7 +176,7 @@ export function diffPresentation(rows: readonly DiffRow[]) {
     return {
       side,
       cell: cells.get(row[side] as DiffLine) as DiffCell,
-      oldContextStart: row.kind === 'context' ? row.old?.start : undefined,
+      oldContext: row.kind === 'context' ? row.old : undefined,
     };
   });
   return { split, unified };

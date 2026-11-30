@@ -17,8 +17,8 @@ import { Spinner } from './spinner';
 import { useAnnotations } from './annotation-context';
 import { annotationKey } from '../sdk/annotation';
 import type { ElementAnnotationRef, JsonValue } from '../sdk/annotation';
-import { createDiffModel, diffChanges } from '../shared/diff-model';
-import type { DiffModel } from '../shared/diff-model';
+import { createDiffModel, diffChanges, diffViewRows } from '../shared/diff-model';
+import type { DiffLine, DiffModel } from '../shared/diff-model';
 import { diffPresentation } from './diff-presentation';
 import type { DiffCell } from './diff-presentation';
 import { DiffToolbar } from './diff-toolbar';
@@ -150,18 +150,28 @@ function StringDiffView<TRef>({
   const highlightingReady =
     (oldHighlight.language === 'text' || !!oldHighlight.tokens) &&
     (newHighlight.language === 'text' || !!newHighlight.tokens);
-  const changes = useMemo(() => diffChanges(model.rows), [model]);
-  const automaticMode =
-    changes.length === 0 || changes.some(({ old, new: next }) => old && next)
-      ? 'side-by-side'
-      : 'unified';
+  const { rows, changes, automaticMode } = useMemo(() => {
+    const rows = diffViewRows(model.rows);
+    const rawChanges = diffChanges(model.rows);
+    return {
+      rows,
+      changes: rows === model.rows ? rawChanges : diffChanges(rows),
+      automaticMode:
+        rawChanges.length === 0 || rawChanges.some(({ old, new: next }) => old && next)
+          ? 'side-by-side'
+          : 'unified',
+    };
+  }, [model]);
   const unified = (mode === 'auto' ? automaticMode : mode) === 'unified';
   const headerId = useId();
   const registerText = feedback?.registerText;
   const root = useRef<HTMLDivElement>(null);
   const bodyRoot = useRef<HTMLDivElement>(null);
   const gutters = useRef(new Map<string, HTMLElement>());
-  const blocks = useMemo(() => diffAnnotationBlocks(model, targets), [model, targets]);
+  const blocks = useMemo(
+    () => diffAnnotationBlocks({ ...model, rows }, targets),
+    [model, rows, targets],
+  );
   const blockLookup = useMemo(
     () => new Map(blocks.map((block) => [diffBlockKey(block.targets), block])),
     [blocks],
@@ -185,8 +195,11 @@ function StringDiffView<TRef>({
   }
   const { expanded } = view;
   const tables = useMemo(
-    () => (expanded ? [model.rows] : model.hunks.map((hunk) => hunk.rows)).map(diffPresentation),
-    [model, expanded],
+    () =>
+      (expanded ? [rows] : model.hunks.map((hunk) => diffViewRows(hunk.rows))).map(
+        diffPresentation,
+      ),
+    [model, rows, expanded],
   );
   const splitRows = useMemo<DiffSplitRow[]>(
     () =>
@@ -324,7 +337,7 @@ function StringDiffView<TRef>({
         const target = targets[side];
         const source = side === 'old' ? model.oldText : model.newText;
         if (target === undefined || !source) continue;
-        const segments: { node: Text; sourceOffsets: number[] }[] = [];
+        const segments: { node: Text; sourceOffsets: (number | null)[] }[] = [];
         for (const { element, start } of diffSourceRows(elementRoot, side)) {
           let offset = start;
           const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -333,7 +346,10 @@ function StringDiffView<TRef>({
             const value = node as Text;
             segments.push({
               node: value,
-              sourceOffsets: Array.from({ length: value.data.length + 1 }, (_, i) => offset + i),
+              // Unified context may share a separator that exists on only one side.
+              sourceOffsets: Array.from({ length: value.data.length + 1 }, (_, i) =>
+                offset + i <= source.length ? offset + i : null,
+              ),
             });
             offset += value.data.length;
           }
@@ -367,17 +383,12 @@ function StringDiffView<TRef>({
       removers.forEach((remove) => remove());
     };
   }, [targets, model, unified, expanded, registerText, presentation, reveal, highlightingReady]);
-  function code(
-    side: 'old' | 'new',
-    cell: DiffCell,
-    endingNote: boolean,
-    oldContextStart?: number,
-  ) {
+  function code(side: 'old' | 'new', cell: DiffCell, oldContext?: DiffLine) {
     const { line, kind, spans } = cell;
     const changed = kind !== 'context';
     const background = changed ? `var(--diff-${kind})` : undefined;
     const body = line.text.replace(/\r?\n$/, '');
-    const ending = line.text.slice(body.length);
+    const ending = line.text.slice(body.length) || oldContext?.text.slice(body.length);
     const highlight = side === 'old' ? oldHighlight : newHighlight;
     return (
       <td className="align-top" data-diff-kind={kind} style={{ backgroundColor: background }}>
@@ -412,7 +423,7 @@ function StringDiffView<TRef>({
           <span
             data-code-side={side}
             data-source-start={line.start}
-            data-old-context-start={oldContextStart}
+            data-old-context-start={oldContext?.start}
             data-line={line.number}
             className={`flex-1 px-3 ${wrap ? 'min-w-0 wrap-break-word whitespace-pre-wrap' : 'min-w-max whitespace-pre'}`}
           >
@@ -427,11 +438,11 @@ function StringDiffView<TRef>({
             {ending}
           </span>
         </div>
-        {endingNote && (
+        {!ending && (changed || model.rows.at(-1)?.kind === 'context') && (
           <div
             className={`pl-16 text-xs text-muted-foreground select-none ${wrap ? 'min-h-5 wrap-break-word' : 'h-5'}`}
           >
-            {!line.text.endsWith('\n') ? `\\ ${t('No newline at end of file')}` : ''}
+            {`\\ ${t('No newline at end of file')}`}
           </div>
         )}
       </td>
@@ -452,10 +463,8 @@ function StringDiffView<TRef>({
           }
         >
           <tbody>
-            {lines.map(({ side, cell, oldContextStart }, index) => (
-              <tr key={index}>
-                {code(side, cell, !cell.line.text.endsWith('\n'), oldContextStart)}
-              </tr>
+            {lines.map(({ side, cell, oldContext }, index) => (
+              <tr key={index}>{code(side, cell, oldContext)}</tr>
             ))}
           </tbody>
         </table>
@@ -476,13 +485,7 @@ function StringDiffView<TRef>({
         >
           <tbody>
             {split.flatMap((row, index) =>
-              row[side]
-                ? [
-                    <tr key={index}>
-                      {code(side, row[side], !row[side].line.text.endsWith('\n'))}
-                    </tr>,
-                  ]
-                : [],
+              row[side] ? [<tr key={index}>{code(side, row[side])}</tr>] : [],
             )}
           </tbody>
         </table>

@@ -22,7 +22,7 @@ export function DiffSplit({
   wrap,
 }: {
   rows: DiffSplitRow[];
-  renderCell: (side: 'old' | 'new', cell: DiffCell, endingNote: boolean) => ReactNode;
+  renderCell: (side: 'old' | 'new', cell: DiffCell) => ReactNode;
   layout: 'document' | 'bounded';
   wrap: boolean;
 }) {
@@ -223,7 +223,7 @@ export function DiffSplit({
                   : row[side]
                     ? [
                         <tr key={index} data-diff-row={index}>
-                          {renderCell(side, row[side], !row[side].line.text.endsWith('\n'))}
+                          {renderCell(side, row[side])}
                         </tr>,
                       ]
                     : [],
