@@ -109,6 +109,9 @@ function QuestionDirectoryItem({
 function ChoosePanel() {
   const { t } = useLocale();
   const params = usePanelInput<ChooseParams>();
+  const singleQuestion = params.questions.length === 1;
+  const submitLabel = t(singleQuestion ? 'Submit answer' : 'Submit all answers');
+  const correctionLabel = t(singleQuestion ? 'Submit correction' : 'Submit corrected answers');
   const [index, setIndex] = useState(0);
   const [reviewing, setReviewing] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -122,8 +125,8 @@ function ChoosePanel() {
       text: '',
     })),
   );
-  const [showReviewError, setShowReviewError] = useState(false);
-  const reviewError = useRef<HTMLParagraphElement>(null);
+  const [showSubmitError, setShowSubmitError] = useState(false);
+  const submitError = useRef<HTMLParagraphElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const directory = useRef<HTMLOListElement>(null);
   useEffect(() => {
@@ -140,7 +143,7 @@ function ChoosePanel() {
   const detail = question.options.find((option) => option.id === detailId);
   function changeQuestion(at: number) {
     setReviewing(false);
-    setShowReviewError(false);
+    setShowSubmitError(false);
     setDetailId(null);
     setIndex(at);
   }
@@ -155,7 +158,7 @@ function ChoosePanel() {
     setDrafts((previous) =>
       previous.map((value, at) => (at === index ? { ...value, ...patch } : value)),
     );
-    setShowReviewError(false);
+    setShowSubmitError(false);
   }
   function answer(at: number): ChoiceAnswer {
     const value = drafts[at];
@@ -185,7 +188,7 @@ function ChoosePanel() {
   const incompleteCount = complete.filter((valid) => !valid).length;
   function review() {
     setDetailId(null);
-    setShowReviewError(false);
+    setShowSubmitError(false);
     setReviewing(true);
     requestAnimationFrame(() => heading.current?.focus());
   }
@@ -195,8 +198,8 @@ function ChoosePanel() {
   }
   function submit() {
     if (incompleteCount) {
-      setShowReviewError(true);
-      requestAnimationFrame(() => reviewError.current?.focus());
+      setShowSubmitError(true);
+      requestAnimationFrame(() => submitError.current?.focus());
       return;
     }
     const result = completeAnswersSchema(params).parse({ answers });
@@ -211,45 +214,53 @@ function ChoosePanel() {
   );
   return (
     <div>
-      <Page className="max-w-[56rem] space-y-6 p-[2rem_1rem] sm:py-12 md:p-[3rem_1rem]">
+      <Page
+        className={`${singleQuestion ? 'max-w-[37rem]' : 'max-w-[56rem]'} space-y-6 p-[2rem_1rem] sm:py-12 md:p-[3rem_1rem]`}
+      >
         <fieldset
           disabled={submission.pending}
-          className="grid min-w-0 items-start gap-8 md:grid-cols-[17rem_minmax(0,1fr)]"
+          className={
+            singleQuestion
+              ? 'min-w-0'
+              : 'grid min-w-0 items-start gap-8 md:grid-cols-[17rem_minmax(0,1fr)]'
+          }
         >
-          <nav
-            aria-label={t('Question directory')}
-            className="flex min-h-0 min-w-0 flex-col border-b pb-5 md:sticky md:top-12 md:max-h-[calc(100dvh-6rem)] md:border-r md:border-b-0 md:pr-6 md:pb-0"
-          >
-            <h2 className="mb-4 shrink-0 px-2 text-sm font-semibold">{t('Questions')}</h2>
-            <ol ref={directory} className="min-h-0 space-y-1 overflow-y-auto overscroll-contain">
-              {params.questions.map((item, at) => (
-                <li key={item.id}>
-                  <QuestionDirectoryItem
-                    at={at}
-                    title={item.title}
-                    answered={complete[at]}
-                    current={!reviewing && index === at}
-                    onClick={() => {
-                      changeQuestion(at);
-                      requestAnimationFrame(() => heading.current?.focus());
-                    }}
-                  />
-                </li>
-              ))}
-            </ol>
-            <div className="mt-4 shrink-0 border-t pt-4">
-              <Button
-                variant="ghost"
-                aria-current={reviewing ? 'step' : undefined}
-                className="w-full justify-between font-normal text-muted-foreground hover:text-foreground has-[>svg]:px-2 aria-[current=step]:font-semibold aria-[current=step]:text-blue-600 aria-[current=step]:hover:text-blue-600 dark:aria-[current=step]:text-blue-400 dark:aria-[current=step]:hover:text-blue-400"
-                style={{ backgroundColor: 'transparent' }}
-                onClick={review}
-              >
-                {t('Answer summary')}
-                <ArrowRight />
-              </Button>
-            </div>
-          </nav>
+          {!singleQuestion && (
+            <nav
+              aria-label={t('Question directory')}
+              className="flex min-h-0 min-w-0 flex-col border-b pb-5 md:sticky md:top-12 md:max-h-[calc(100dvh-6rem)] md:border-r md:border-b-0 md:pr-6 md:pb-0"
+            >
+              <h2 className="mb-4 shrink-0 px-2 text-sm font-semibold">{t('Questions')}</h2>
+              <ol ref={directory} className="min-h-0 space-y-1 overflow-y-auto overscroll-contain">
+                {params.questions.map((item, at) => (
+                  <li key={item.id}>
+                    <QuestionDirectoryItem
+                      at={at}
+                      title={item.title}
+                      answered={complete[at]}
+                      current={!reviewing && index === at}
+                      onClick={() => {
+                        changeQuestion(at);
+                        requestAnimationFrame(() => heading.current?.focus());
+                      }}
+                    />
+                  </li>
+                ))}
+              </ol>
+              <div className="mt-4 shrink-0 border-t pt-4">
+                <Button
+                  variant="ghost"
+                  aria-current={reviewing ? 'step' : undefined}
+                  className="w-full justify-between font-normal text-muted-foreground hover:text-foreground has-[>svg]:px-2 aria-[current=step]:font-semibold aria-[current=step]:text-blue-600 aria-[current=step]:hover:text-blue-600 dark:aria-[current=step]:text-blue-400 dark:aria-[current=step]:hover:text-blue-400"
+                  style={{ backgroundColor: 'transparent' }}
+                  onClick={review}
+                >
+                  {t('Answer summary')}
+                  <ArrowRight />
+                </Button>
+              </div>
+            </nav>
+          )}
           <div data-choice-content="" className="min-w-0 space-y-5">
             {!reviewing && (
               <header className="space-y-2">
@@ -469,16 +480,22 @@ function ChoosePanel() {
                 </div>
               </ChoiceGroup>
             )}
-            {reviewing && showReviewError && incompleteCount > 0 && (
+            {(reviewing || singleQuestion) && showSubmitError && incompleteCount > 0 && (
               <p
-                ref={reviewError}
+                ref={submitError}
                 tabIndex={-1}
                 role="alert"
                 className="rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm text-destructive"
               >
-                {t('Complete all answers before submitting ({count} incomplete).', {
-                  count: incompleteCount,
-                })}
+                {singleQuestion
+                  ? t(
+                      draft.customSelected
+                        ? 'Enter your own answer'
+                        : 'Select an option or enter your own answer.',
+                    )
+                  : t('Complete all answers before submitting ({count} incomplete).', {
+                      count: incompleteCount,
+                    })}
               </p>
             )}
             {reviewing && (
@@ -511,7 +528,7 @@ function ChoosePanel() {
                           aria-label={t('Edit answer: {question}', { question: item.title })}
                           aria-describedby={invalid ? statusId : undefined}
                           data-answer-incomplete={invalid}
-                          data-answer-error={invalid && showReviewError}
+                          data-answer-error={invalid && showSubmitError}
                           className="flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset data-[answer-error=true]:bg-destructive/5"
                           onClick={() => {
                             changeQuestion(at);
@@ -531,10 +548,10 @@ function ChoosePanel() {
                             {invalid && (
                               <span
                                 id={statusId}
-                                data-error={showReviewError}
+                                data-error={showSubmitError}
                                 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground data-[error=true]:text-destructive"
                               >
-                                {showReviewError && (
+                                {showSubmitError && (
                                   <span
                                     aria-hidden="true"
                                     className="inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-current"
@@ -599,27 +616,27 @@ function ChoosePanel() {
               </section>
             )}
             <div
-              className="flex flex-wrap items-center justify-between gap-3"
+              className={`flex flex-wrap items-center gap-3 ${singleQuestion ? 'justify-end' : 'justify-between'}`}
               data-choice-actions=""
             >
-              <Button
-                variant="outline"
-                className={index === 0 && !reviewing ? 'invisible' : undefined}
-                disabled={(index === 0 && !reviewing) || submission.pending}
-                onClick={() => {
-                  changeQuestion(reviewing ? index : index - 1);
-                  requestAnimationFrame(() => heading.current?.focus());
-                }}
-              >
-                {t('Previous')}
-              </Button>
-              {reviewing ? (
+              {!singleQuestion && (
+                <Button
+                  variant="outline"
+                  className={index === 0 && !reviewing ? 'invisible' : undefined}
+                  disabled={(index === 0 && !reviewing) || submission.pending}
+                  onClick={() => {
+                    changeQuestion(reviewing ? index : index - 1);
+                    requestAnimationFrame(() => heading.current?.focus());
+                  }}
+                >
+                  {t('Previous')}
+                </Button>
+              )}
+              {reviewing || singleQuestion ? (
                 <Button
                   disabled={submission.pending}
                   aria-busy={submission.pending || undefined}
-                  aria-label={t(
-                    submission.hasReceipt ? 'Submit corrected answers' : 'Submit all answers',
-                  )}
+                  aria-label={submission.hasReceipt ? correctionLabel : submitLabel}
                   className="relative transition-colors disabled:pointer-events-auto disabled:opacity-100"
                   onClick={submit}
                 >
@@ -632,7 +649,7 @@ function ChoosePanel() {
                           : 'col-start-1 row-start-1'
                       }
                     >
-                      {t('Submit all answers')}
+                      {submitLabel}
                     </span>
                     <span
                       aria-hidden={!submission.hasReceipt}
@@ -642,7 +659,7 @@ function ChoosePanel() {
                           : 'invisible col-start-1 row-start-1'
                       }
                     >
-                      {t('Submit corrected answers')}
+                      {correctionLabel}
                     </span>
                   </span>
                   {submission.pending && (

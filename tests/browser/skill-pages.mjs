@@ -564,14 +564,41 @@ try {
   const secondPage = await browser.newPage();
   await secondPage.goto(fixture.url(secondRound));
   const secondFrame = secondPage.frameLocator('iframe');
-  await secondFrame.getByRole('heading', { name: 'Storage', level: 1, exact: true }).waitFor();
+  const singleHeading = secondFrame.getByRole('heading', {
+    name: 'Storage',
+    level: 1,
+    exact: true,
+  });
+  const submitAnswer = secondFrame.getByRole('button', { name: 'Submit answer', exact: true });
+  const submitCorrection = secondFrame.getByRole('button', {
+    name: 'Submit correction',
+    exact: true,
+  });
+  await singleHeading.waitFor();
+  assert.equal(
+    await secondFrame.getByRole('navigation', { name: 'Question directory' }).count(),
+    0,
+  );
+  assert.equal(await secondFrame.locator('[data-choice-actions] button').count(), 1);
+  await submitAnswer.click();
+  const answerError = secondFrame
+    .getByRole('alert')
+    .getByText('Select an option or enter your own answer.', { exact: true });
+  await answerError.waitFor();
+  await until(
+    () => answerError.evaluate((element) => element === document.activeElement),
+    'The single-question error receives focus.',
+  );
+  assert.equal((await fixture.events(secondRound)).length, 0);
+  assert.equal(await singleHeading.isVisible(), true);
   await secondFrame.getByRole('radio', { name: 'SQLite', exact: true }).check();
-  await secondFrame.getByRole('button', { name: 'Next', exact: true }).click();
-  await secondFrame.getByRole('button', { name: 'Submit all answers', exact: true }).click();
+  await submitAnswer.click();
   await secondFrame
     .locator('[data-slot="toast"]')
     .getByText('Submitted.', { exact: true })
     .waitFor();
+  assert.equal(await singleHeading.isVisible(), true);
+  assert.equal(await secondFrame.getByRole('region', { name: 'Answer summary' }).count(), 0);
   assert.equal((await fixture.events(fixture.choose)).length, 2);
   assert.deepEqual((await fixture.events(secondRound))[0].payload, {
     answers: [
@@ -584,8 +611,7 @@ try {
   });
   await secondPage.goto(fixture.url(customRound));
   await secondFrame.getByLabel('My answer', { exact: true }).fill('Custom only');
-  await secondFrame.getByRole('button', { name: 'Next', exact: true }).click();
-  await secondFrame.getByRole('button', { name: 'Submit all answers', exact: true }).click();
+  await submitAnswer.click();
   await secondFrame
     .locator('[data-slot="toast"]')
     .getByText('Submitted.', { exact: true })
@@ -593,11 +619,9 @@ try {
   assert.deepEqual((await fixture.events(customRound))[0].payload, {
     answers: [{ questionId: 'features', selections: [{ kind: 'custom', text: 'Custom only' }] }],
   });
-  await secondFrame.getByRole('button', { name: 'Previous', exact: true }).click();
   await secondFrame.getByRole('checkbox', { name: 'Other', exact: true }).uncheck();
   await secondFrame.getByRole('checkbox', { name: 'Feature A', exact: true }).check();
-  await secondFrame.getByRole('button', { name: 'Next', exact: true }).click();
-  await secondFrame.getByRole('button', { name: 'Submit corrected answers', exact: true }).click();
+  await submitCorrection.click();
   await until(
     async () => (await fixture.events(customRound)).length === 2,
     'Custom deselection must persist.',
@@ -609,7 +633,6 @@ try {
     ],
     replacesEventId: customRevisions[0].id,
   });
-  await secondFrame.getByRole('button', { name: 'Previous', exact: true }).click();
   assert.equal(
     await secondFrame.getByLabel('My answer', { exact: true }).inputValue(),
     'Custom only',

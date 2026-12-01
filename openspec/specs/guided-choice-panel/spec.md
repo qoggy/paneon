@@ -57,6 +57,20 @@ The page SHALL submit the complete set of answers only after the person explicit
 - **WHEN** a person completes the questionnaire and explicitly submits it
 - **THEN** one event contains the final answers to all questions, including selections, supplementary explanations, and custom answers as applicable
 
+### Requirement: Submit a single question from the answering page
+
+When the input contains exactly one question, Choose SHALL show the question in a single column without the question directory or a separate answer summary. It SHALL offer explicit submission and correction on the answering page for both single- and multiple-selection questions. The submitted event SHALL use the existing complete-answer format with one answer.
+
+#### Scenario: Submit the only question
+
+- **WHEN** a person answers the only question and clicks Submit answer
+- **THEN** Choose saves the answer without navigating to a summary and leaves the question available for correction
+
+#### Scenario: Submit an incomplete single-question answer
+
+- **WHEN** a person tries to submit an incomplete answer to the only question
+- **THEN** Choose shows the error on the answering page, retains the draft, and emits no event
+
 ### Requirement: Validate answers against the original questionnaire
 
 The input SHALL contain only a top-level questions array, with nonempty questions and options, unique scoped identifiers and valid initial selections. Top-level title and description fields SHALL be rejected. Each question SHALL retain its required title and optional Markdown description. Final submission SHALL contain exactly one answer for each input question, reject unknown or duplicate identifiers, enforce single/multiple selection cardinality, and reject blank custom answers. Answers and selected options SHALL follow their original input order. Validation SHALL preserve nonempty user text rather than silently rewriting it. Failed validation SHALL retain drafts and identify the relevant question.
@@ -142,7 +156,7 @@ Clicking the currently open option's details trigger SHALL close it. Clicking a 
 
 ### Requirement: Review without forced navigation
 
-Every incomplete answer SHALL be visibly identified in the summary with explicit status text, including a selected custom answer whose text is blank. Before an incomplete submission attempt, incomplete rows SHALL use neutral styling without error icons. When an incomplete final or corrected submission is rejected, invalid rows SHALL add an error icon and error color to their explicit status text. The page SHALL remain on review, retain all drafts, display an inline incomplete count and emit no event. It SHALL NOT automatically enter a question.
+In the summary for multiple questions, every incomplete answer SHALL be visibly identified with explicit status text, including a selected custom answer whose text is blank. Before an incomplete submission attempt, incomplete rows SHALL use neutral styling without error icons. When an incomplete final or corrected submission is rejected, invalid rows SHALL add an error icon and error color to their explicit status text. The page SHALL remain on review, retain all drafts, display an inline incomplete count and emit no event. It SHALL NOT automatically enter a question.
 
 #### Scenario: Submit an unfinished questionnaire from review
 
@@ -151,7 +165,7 @@ Every incomplete answer SHALL be visibly identified in the summary with explicit
 
 ### Requirement: Return directly from answer summaries
 
-Every summary row SHALL be a keyboard-operable control that opens its corresponding question without discarding drafts. After review has been entered, each question SHALL offer a direct return to the summary. Previous/Next SHALL remain available for free navigation, including unfinished questions, without events or implicit submission.
+Every summary row SHALL be a keyboard-operable control that opens its corresponding question without discarding drafts. After review has been entered, each question SHALL offer a direct return to the summary. In questionnaires with multiple questions, Previous/Next SHALL remain available for free navigation, including unfinished questions, without events or implicit submission.
 
 #### Scenario: Edit the first answer in a long questionnaire
 
@@ -160,7 +174,7 @@ Every summary row SHALL be a keyboard-operable control that opens its correspond
 
 ### Requirement: Navigate through a persistent question directory
 
-On desktop, Choose SHALL display a left question directory beside the question or summary. It SHALL list each input question in original order with its number, title and answer status. It SHALL distinguish the current question independently from answered status and offer answer summary as a separate entry. Long titles SHALL use single-line ellipsis, and long question lists SHALL scroll independently while keeping the current question visible after navigation.
+On desktop, Choose SHALL display a left question directory beside the question or summary when the input contains multiple questions. It SHALL list each input question in original order with its number, title and answer status. It SHALL distinguish the current question independently from answered status and offer answer summary as a separate entry. Long titles SHALL use single-line ellipsis, and long question lists SHALL scroll independently while keeping the current question visible after navigation.
 
 The directory SHALL align the plain question number, single-line title and answer-status symbol in one row. Only an actually truncated title SHALL show its full original text in a Tooltip on hover or keyboard focus. Full titles SHALL remain available to accessible naming and in the main question heading. Number and status columns SHALL retain their widths. Answered SHALL display a check icon and unanswered SHALL leave the status column visually empty, with translated status text available to assistive reading and no status Tooltip. The visible heading SHALL be Questions / 问题. The current location SHALL match Markdown outline highlighting with blue semibold text and a transparent background, without number circles or an additional left indicator. The directory summary entry SHALL provide direct return to review, without a duplicate return-to-summary button below the question. Previous and Next SHALL remain available.
 

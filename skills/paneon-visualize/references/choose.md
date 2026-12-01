@@ -1,6 +1,6 @@
 # Choose
 
-Run `<skill>/assets/panels/choose/panel.tsx`. The human answers one question at a time, can explain each chosen option or type an own answer under **Other**, reviews a summary and submits all answers together.
+Run `<skill>/assets/panels/choose/panel.tsx`. The human answers one question at a time, can explain each chosen option or type an own answer under **Other**, and submits all answers together.
 
 ```json
 {

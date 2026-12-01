@@ -191,6 +191,8 @@ const en = {
   提交更正后的答案: 'Submit corrected answers',
   'Submit all answers': 'Submit all answers',
   提交全部答案: 'Submit all answers',
+  'Submit answer': 'Submit answer',
+  'Submit correction': 'Submit correction',
   Submission: 'Submission',
   提交结果: 'Submission',
   'Close details': 'Close details',

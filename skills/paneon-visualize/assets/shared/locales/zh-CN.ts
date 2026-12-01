@@ -186,6 +186,8 @@ const zh: Record<keyof typeof en, string> = {
   'Submit corrected answers': '提交更正后的答案',
   提交更正后的答案: '提交更正后的答案',
   'Submit all answers': '提交全部答案',
+  'Submit answer': '提交答案',
+  'Submit correction': '提交更正',
   提交全部答案: '提交全部答案',
   Submission: '提交结果',
   提交结果: '提交结果',
