@@ -50,6 +50,8 @@ try {
   await frame.locator('[data-file-id]').first().waitFor();
   assert.equal(await frame.locator('[data-diff-source]').count(), 0);
   assert.equal(await frame.locator('[data-history-ref]').count(), 1082);
+  const fileDivider = frame.getByRole('separator', { name: '调整文件列表与提交说明高度' });
+  const fileDividerBeforeOpen = await fileDivider.boundingBox();
   const content = page.frames().find((candidate) => candidate.url().endsWith('/frame.html'));
   const calls = [];
   page.on('request', (request) => {
@@ -57,6 +59,7 @@ try {
   });
   await frame.getByRole('button', { name: 'M long.ts', exact: true }).dblclick();
   await frame.locator('[data-diff-source]').waitFor();
+  assert.deepEqual(await fileDivider.boundingBox(), fileDividerBeforeOpen);
   const source = await frame.locator('[data-diff-source]').getAttribute('data-diff-source');
   const retained = await frame.locator('[data-diff-source]').elementHandle();
   const fileId = await frame
@@ -70,7 +73,9 @@ try {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   const split = await separator.getAttribute('aria-valuenow');
-  const upper = frame.locator('[data-history-workspace]');
+  const upper = frame.locator('[data-history-overview]');
+  await fileDivider.press('ArrowUp');
+  const fileDividerBefore = await fileDivider.boundingBox();
   const upperBefore = (await upper.boundingBox()).height;
   const comments = annotationTools(frame, page);
   await selectDiffLines(frame, 'new', 320);
@@ -94,6 +99,7 @@ try {
   assert.equal(await retained.evaluate((el) => el.isConnected), true);
   assert.equal(await separator.count(), 0);
   assert.ok((await upper.boundingBox()).height > upperBefore + 200);
+  assert.deepEqual(await fileDivider.boundingBox(), fileDividerBefore);
   assert.equal(
     await content.evaluate(() => document.activeElement?.getAttribute('data-file-id')),
     fileId,
@@ -101,6 +107,7 @@ try {
   assert.equal(await frame.locator('[data-git-diff-scroll]').getAttribute('inert'), '');
   await frame.locator('[data-file-id][aria-pressed=true]').dblclick();
   await frame.locator('[data-git-diff-scroll]').waitFor({ state: 'visible' });
+  assert.deepEqual(await fileDivider.boundingBox(), fileDividerBefore);
   assert.equal(await retained.evaluate((el) => el.isConnected), true);
   assert.equal(await frame.locator('[data-diff-source]').getAttribute('data-diff-source'), source);
   assert.equal((await button('对比方式').innerText()).trim(), '单列对比');

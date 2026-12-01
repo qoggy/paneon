@@ -1102,7 +1102,7 @@ function Review() {
               {request.type === 'compare' && listingStatus}
               <div
                 data-git-workspace=""
-                className={`grid min-h-0 flex-1 gap-3 ${request.type === 'history' ? (historyDiff ? 'md:min-h-[calc(15rem+1px)] md:grid-rows-1 md:gap-y-0' : 'md:min-h-[12.75rem] md:grid-rows-1') : fileDiff ? 'md:grid-cols-1 md:gap-x-0' : 'md:grid-cols-1'}`}
+                className={`grid min-h-0 flex-1 gap-3 ${request.type === 'history' ? 'md:min-h-[calc(15rem+1px)] md:grid-rows-1' : fileDiff ? 'md:grid-cols-1 md:gap-x-0' : 'md:grid-cols-1'}`}
               >
                 {request.type === 'history' ? (
                   <HistoryWorkspace

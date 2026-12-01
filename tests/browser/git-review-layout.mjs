@@ -77,8 +77,11 @@ export async function verifyHistoryColumns(frame, page, content, until) {
       // Stay inside this line, clear of the nested horizontal resize boundary.
       const top = Math.max(rect.top + 16, 16);
       const bottom = Math.min(rect.bottom - 16, innerHeight - 16);
+      const fileDivider = document.querySelector('[data-history-files] [role="separator"]');
+      const fileDividerY = fileDivider?.getBoundingClientRect().top ?? Number.NEGATIVE_INFINITY;
       for (let y = (top + bottom) / 2; y >= top; y -= 4)
-        if (el.contains(document.elementFromPoint(x, y))) return y - rect.top;
+        if (Math.abs(y - fileDividerY) > 12 && el.contains(document.elementFromPoint(x, y)))
+          return y - rect.top;
       return null;
     });
     assert.notEqual(offset, null, 'A visible part of the column handle must accept pointer input.');
@@ -269,9 +272,12 @@ export async function verifyHistoryColumns(frame, page, content, until) {
 
 export async function verifyHistorySplit(frame, page, content, until) {
   const divider = frame.getByRole('separator', { name: '调整提交历史与文件差异高度' });
-  const upper = frame.locator('[data-history-workspace]');
+  const fileDivider = frame.getByRole('separator', { name: '调整文件列表与提交说明高度' });
+  const upper = frame.locator('[data-history-overview]');
+  const rightColumn = frame.locator('[data-history-files]');
   const diff = frame.getByRole('region', { name: '文件差异', exact: true });
   const history = frame.locator('[data-commit-scroll]');
+  const files = frame.locator('[data-history-files] [data-file-scroll]');
   const retainedRow = await frame.locator('[data-commit-id][aria-pressed="true"]').elementHandle();
   const retainedDiff = await frame.locator('[data-diff-source]').elementHandle();
   const count = await frame.locator('[data-history-count]').getAttribute('data-history-count');
@@ -290,7 +296,7 @@ export async function verifyHistorySplit(frame, page, content, until) {
       selection: document.documentElement.style.userSelect,
     }));
   const originalStyles = await styles();
-  const start = async () => {
+  const start = async (x = 20) => {
     await divider.evaluate((el) =>
       el.addEventListener(
         'pointerdown',
@@ -301,9 +307,9 @@ export async function verifyHistorySplit(frame, page, content, until) {
       ),
     );
     // Hover performs Playwright's visibility, stability and hit-target checks after viewport changes.
-    await divider.hover({ position: { x: 20, y: 0.5 } });
+    await divider.hover({ position: { x, y: 0.5 } });
     const box = await divider.boundingBox();
-    const point = { x: box.x + 20, y: box.y + 0.5 };
+    const point = { x: box.x + x, y: box.y + 0.5 };
     await page.mouse.down();
     return point;
   };
@@ -314,7 +320,20 @@ export async function verifyHistorySplit(frame, page, content, until) {
     assert.deepEqual(await styles(), originalStyles, 'Temporary document styles are restored.');
   };
   await divider.waitFor();
+  const fileSplit = await fileDivider.boundingBox();
+  const fileListHeight = await files.evaluate((el) => el.clientHeight);
+  const assertFixedFileSplit = async () => {
+    assert.ok(
+      Math.abs((await fileDivider.boundingBox()).y - fileSplit.y) < 1,
+      'Resizing the diff keeps the file-list separator in place.',
+    );
+    assert.ok(Math.abs((await files.evaluate((el) => el.clientHeight)) - fileListHeight) <= 1);
+  };
   const initial = await sizes();
+  const diffBox = await diff.boundingBox();
+  const rightBox = await rightColumn.boundingBox();
+  assert.ok(diffBox.x + diffBox.width <= rightBox.x, 'Diff stays to the left of the file column.');
+  assert.ok(Math.abs(diffBox.y + diffBox.height - rightBox.y - rightBox.height) < 1);
   const initialTop = initial.upper;
   const available = initial.upper + initial.diff;
   const expectedTop = Math.min(available - 240, Math.max(0, (available * 0.8) / 2.8));
@@ -336,6 +355,7 @@ export async function verifyHistorySplit(frame, page, content, until) {
   );
   assert.ok(expanded.diff < initial.diff - 90, 'The diff shrinks by the matching amount.');
   assert.ok(Math.abs(expanded.upper + expanded.diff - initial.upper - initial.diff) < 2);
+  await assertFixedFileSplit();
   await assertStopped(point);
   point = await start();
   await page.mouse.move(point.x, point.y - 70, { steps: 5 });
@@ -344,6 +364,7 @@ export async function verifyHistorySplit(frame, page, content, until) {
     (await sizes()).upper < expanded.upper - 60,
     'Dragging upward restores space to the diff.',
   );
+  await assertFixedFileSplit();
 
   for (const direction of [-1, 1]) {
     point = await start();
@@ -361,11 +382,7 @@ export async function verifyHistorySplit(frame, page, content, until) {
       bounded.upper >= 0 && bounded.diff >= 239,
       'Both panes stop at their configured minimum heights.',
     );
-    if (direction < 0)
-      assert.ok(
-        (await divider.boundingBox()).y <= 75,
-        'The collapsed divider stays within 75px of the page top, including the header.',
-      );
+    await assertFixedFileSplit();
     assert.ok(await history.evaluate((el) => el.scrollHeight > el.clientHeight));
   }
   await divider.focus();
@@ -376,6 +393,41 @@ export async function verifyHistorySplit(frame, page, content, until) {
   assert.ok(Math.abs((await sizes()).upper - beforeKey.upper) < 1);
   assert.equal(await divider.evaluate((el) => document.activeElement === el), true);
   assert.equal(await divider.getAttribute('aria-orientation'), 'horizontal');
+  await divider.press('Home');
+  assert.ok((await sizes()).upper < 1);
+  await assertFixedFileSplit();
+
+  const longLine = await divider.boundingBox();
+  point = await start(longLine.width - 12);
+  await page.mouse.move(point.x, point.y + 80, { steps: 8 });
+  await page.mouse.up();
+  assert.ok((await sizes()).upper > 75);
+  await assertFixedFileSplit();
+
+  await divider.press('End');
+  const beforeFileKey = await sizes();
+  await fileDivider.press('ArrowUp');
+  const movedFileSplit = await fileDivider.boundingBox();
+  assert.ok(movedFileSplit.y < fileSplit.y - 1);
+  assert.deepEqual(await sizes(), beforeFileKey, 'The short handle only adjusts the right column.');
+  await divider.press('Home');
+  await until(
+    async () => Math.abs((await fileDivider.boundingBox()).y - movedFileSplit.y) < 1,
+    'The short handle kept its new position after the outer group resized.',
+  );
+  assert.ok((await sizes()).upper < 1);
+  await divider.press('End');
+  await until(
+    async () =>
+      Math.abs((await sizes()).upper - beforeFileKey.upper) < 1 &&
+      Math.abs((await fileDivider.boundingBox()).y - movedFileSplit.y) < 1,
+    'The short handle kept its new position as the upper workspace expanded again.',
+  );
+  await fileDivider.press('ArrowDown');
+  await until(
+    async () => Math.abs((await fileDivider.boundingBox()).y - fileSplit.y) < 1,
+    'The short handle returned to its original position.',
+  );
 
   for (const termination of ['cancel', 'lost-capture']) {
     point = await start();
@@ -459,7 +511,8 @@ export async function verifyHistorySplit(frame, page, content, until) {
         return { top: r.top, bottom: r.bottom };
       };
       return {
-        upper: rect('[data-history-workspace]'),
+        workspace: rect('[data-history-workspace]'),
+        upper: rect('[data-history-overview]'),
         details: rect('[aria-label="提交说明"]'),
         files: rect('[aria-label="改动文件"]'),
         divider: rect('[role="separator"][aria-label="调整提交历史与文件差异高度"]'),
@@ -467,10 +520,10 @@ export async function verifyHistorySplit(frame, page, content, until) {
       };
     });
     assert.ok(
-      bounds.details.bottom <= bounds.upper.bottom + 1,
-      'Commit details overflow the upper workspace.',
+      bounds.details.bottom <= bounds.workspace.bottom + 1,
+      'Commit details overflow the workspace.',
     );
-    assert.ok(bounds.files.bottom <= bounds.upper.bottom + 1);
+    assert.ok(bounds.files.bottom <= bounds.workspace.bottom + 1);
     assert.ok(bounds.upper.bottom <= bounds.divider.top + 1);
     assert.ok(bounds.diff.top >= bounds.divider.bottom - 1, 'Diff overlaps the upper workspace.');
     await content.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
