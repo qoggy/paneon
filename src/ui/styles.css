@@ -160,6 +160,13 @@
   all: revert-layer;
 }
 
+/* The final newline is already in the preceding row's source text. */
+.markdown-body
+  [data-slot='markdown-code-block']
+  [data-slot='code-block-line']:last-child:has(> [data-slot='code-block-line-content']:empty) {
+  display: none;
+}
+
 [data-shiki-token] {
   color: var(--shiki-light-color);
   font-style: var(--shiki-light-style);

@@ -53,7 +53,8 @@ try {
     // for its address tooltip to close.
     await frame.getByRole('heading', { name: '文件引用验收', exact: true }).click();
     await page.mouse.move(0, 0);
-    await frame.locator('[data-slot="tooltip-content"]').waitFor({ state: 'hidden' });
+    // A link tooltip and an annotation tooltip can finish closing together.
+    await frame.locator('[data-slot="tooltip-content"]').first().waitFor({ state: 'detached' });
     try {
       await link.click();
     } catch (error) {
@@ -136,6 +137,7 @@ try {
   await open('空文件');
   await preview.locator('[data-slot="empty"]').waitFor();
   assert.equal(await preview.getByRole('alert').count(), 0);
+  assert.equal(await preview.getByRole('button', { name: '自动换行', exact: true }).count(), 0);
   await close();
   await open('超出行号');
   await preview.getByRole('status').filter({ hasText: '引用的行号超出文件范围。' }).waitFor();
@@ -186,8 +188,24 @@ try {
   }
   const resize = preview.getByRole('button', { name: '调整文件预览宽度', exact: true });
   const before = (await preview.boundingBox()).width;
+  assert.equal(before, 1024);
   await resize.press('ArrowLeft');
   assert.equal(Math.round((await preview.boundingBox()).width - before), 32);
+  const wrap = preview.getByRole('button', { name: '自动换行', exact: true });
+  const longLine = source.locator('[data-code-line="154"]');
+  const wrappedHeight = (await longLine.boundingBox()).height;
+  const hasHorizontalScroll = () => source.evaluate((node) => node.scrollWidth > node.clientWidth);
+  assert.equal(await wrap.getAttribute('aria-pressed'), 'true');
+  assert.equal(await hasHorizontalScroll(), false);
+  await wrap.press('Space');
+  assert.equal(await wrap.getAttribute('aria-pressed'), 'false');
+  assert.equal(await hasHorizontalScroll(), true);
+  assert.ok((await longLine.boundingBox()).height < wrappedHeight);
+  await wrap.click();
+  assert.equal(await wrap.getAttribute('aria-pressed'), 'true');
+  assert.equal(await hasHorizontalScroll(), false);
+  assert.equal(await source.locator('code').textContent(), original);
+  assert.equal(await source.locator('[data-line-highlighted]').count(), 7);
   await selectAnnotationText(frame, '[data-slot="file-preview"] [data-code-line="153"]', 0, 6);
   await frame.locator('[data-annotation-action]').click();
   await frame.locator('[data-annotation-editor] textarea').fill('Review the original file');
@@ -209,6 +227,8 @@ try {
   await frame.locator('[data-annotation-editor] textarea').fill('Review the original file');
   await frame.locator('[data-annotation-editor] textarea').press('Enter');
   await frame.locator('[data-annotation-editor]').waitFor({ state: 'hidden' });
+  await wrap.click();
+  assert.equal(await wrap.getAttribute('aria-pressed'), 'false');
   await close();
   assert.equal((await events()).length, 0, 'Saving a draft does not submit it');
   await submit();
@@ -238,6 +258,7 @@ try {
   await frame.getByRole('button', { name: '定位批注 1', exact: true }).click();
   await preview.waitFor();
   await source.locator('[data-code-line="153"]').waitFor();
+  assert.equal(await wrap.getAttribute('aria-pressed'), 'true');
   assert.match(await source.textContent(), /export const line153 = 153;/);
   assert.equal(reads.length, readsBeforeLocate);
   await close();
@@ -423,9 +444,68 @@ try {
   await frame.getByRole('button', { name: '编辑批注 3', exact: true }).click();
   assert.equal(await input.inputValue(), 'Document annotation 3');
   await input.press('Escape');
+
+  await open('订单 JSONC');
+  const jsonCode = source.locator('code');
+  const jsonPath = join(fixture.root, 'orders.jsonc');
+  const jsonSource = await readFile(jsonPath, 'utf8');
+  const jsonDisplay = jsonSource.replaceAll('\r\n', '\n');
+  await jsonCode.locator('[data-shiki-token]').first().waitFor();
+  assert.equal(await jsonCode.textContent(), jsonDisplay);
+  assert.equal(await source.locator('[data-line-highlighted]').count(), 2);
+  const jsonQuote = '"name": "示例客户🙂",\r\n        "region": "华东"';
+  const displayQuote = jsonQuote.replaceAll('\r\n', '\n');
+  const displayStart = jsonDisplay.indexOf(displayQuote);
+  await selectAnnotationText(
+    frame,
+    '[data-slot="file-preview-source"] code',
+    displayStart,
+    displayStart + displayQuote.length,
+  );
+  await frame.locator('[data-annotation-action]').click();
+  await input.fill('定位折叠的 JSONC 原文');
+  await input.press('Enter');
+  await input.waitFor({ state: 'hidden' });
+  await preview.getByRole('button', { name: '全部折叠', exact: true }).click();
+  assert.match(await source.locator('[data-code-line="3"]').textContent(), /"orders": \[…\],/);
+  assert.equal(await source.locator('[data-code-line="7"]').count(), 0);
+  assert.equal(await source.locator('[data-code-line="13"]').count(), 0);
+  const readsBeforeJsonLocate = reads.length;
+  await openAnnotationDirectory(frame);
+  await frame.getByRole('button', { name: '定位批注 4', exact: true }).click();
+  await source.locator('[data-code-line="7"][data-line-highlighted]').waitFor();
+  assert.equal(
+    await source.evaluate((node) => node.ownerDocument.getSelection().toString()),
+    displayQuote,
+  );
+  assert.equal(await source.locator('[data-code-line="13"]').count(), 0);
+  assert.equal(reads.length, readsBeforeJsonLocate);
+  await preview.getByRole('button', { name: '全部展开', exact: true }).press('Enter');
+  assert.equal(await jsonCode.textContent(), jsonDisplay);
+  await close();
+  await writeFile(jsonPath, '{}\n');
+  await openAnnotationDirectory(frame);
+  await frame.getByRole('button', { name: '定位批注 4', exact: true }).click();
+  await source.locator('[data-code-line="13"]').waitFor();
+  assert.equal(await jsonCode.textContent(), jsonDisplay);
+  assert.equal(reads.length, readsBeforeJsonLocate);
+  await close();
+  await submit();
+  const jsonAnnotation = (await events()).at(-1).payload.annotations.at(-1);
+  const jsonStart = jsonSource.indexOf(jsonQuote);
+  assert.deepEqual(jsonAnnotation.targets, [
+    {
+      ref: 'main',
+      sourceRef: {
+        path: join(await realpath(fixture.root), 'orders.jsonc'),
+        snapshotId: 'sha256:' + createHash('sha256').update(jsonSource).digest('hex'),
+      },
+      text: { start: jsonStart, end: jsonStart + jsonQuote.length, quote: jsonQuote },
+    },
+  ]);
   assert.deepEqual(errors, []);
   console.log(
-    'File references passed: path bases, Unicode, line ranges, focus return, resize, bounded read errors, reader snapshots, exact file annotations, retained-source locate and explicit edit/resubmit events.',
+    'File references passed: path bases, Unicode, line ranges, focus return, resize, bounded read errors, reader snapshots, JSONC folding, exact file annotations, retained-source locate and explicit edit/resubmit events.',
   );
 } finally {
   await browser?.close();

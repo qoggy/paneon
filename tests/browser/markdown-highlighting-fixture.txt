@@ -29,10 +29,11 @@ function existingHighlight() {
 }
 
 function Panel() {
-  const { source, plainSource, languages } = usePanelInput<{
+  const { source, plainSource, languages, foldingSource } = usePanelInput<{
     source: string;
     plainSource: string;
     languages: [string, string][];
+    foldingSource: string;
   }>();
   const [second, setSecond] = useState(false);
   usePageAnnotations({ onSubmit: (value) => agent.emit('annotations-submitted', value) });
@@ -51,11 +52,13 @@ function Panel() {
     <Button onClick={() => setSecond((value) => !value)}>切换代码</Button>
     <div data-testid="changing"><Markdown>{second ? '```json\n{"next":true}\n```' : plainSource}</Markdown></div>
     <div data-testid="mermaid"><Markdown>{'```mermaid\nflowchart LR\n A[输入] --> B[输出]\n```'}</Markdown></div>
+    <div data-testid="folding"><Markdown annotationTarget="folding">{foldingSource}</Markdown></div>
+    <div data-testid="plugin-json"><Markdown rehypePlugins={[existingHighlight]}>{foldingSource}</Markdown></div>
   </Page>;
 }
 export default definePanel({
   id:'markdown-highlighting',
   requires:{paneon:'__PANEON_TEST_VERSION__'},
-  input:z.object({source:z.string(), plainSource:z.string(), languages:z.array(z.tuple([z.string(), z.string()]))}),
+  input:z.object({source:z.string(), plainSource:z.string(), languages:z.array(z.tuple([z.string(), z.string()])), foldingSource:z.string()}),
   render:Panel,
 });

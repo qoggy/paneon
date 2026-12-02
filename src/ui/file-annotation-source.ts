@@ -7,10 +7,6 @@ export function fileSourceOffsets(source: string): number[] {
   }
   return offsets;
 }
-export function fileTextSegments(root: HTMLElement, source: string) {
-  return textSegmentsAt(root, fileSourceOffsets(source), 0);
-}
-
 export function textSegmentsAt(root: HTMLElement, offsets: number[], cursor: number) {
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const segments: { node: Text; sourceOffsets: number[] }[] = [];

@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import type { AnnotationStore, FileSnapshot } from './annotation-store';
-import { fileTextSegments } from './file-annotation-source';
 import { Copy } from 'lucide-react';
 import type { FilePreview, FileReferenceRequest } from '../shared/file-references';
 import { markdownLink } from '../shared/file-references';
@@ -9,13 +8,18 @@ import { useFileReference } from './file-reference-context';
 import type { ReadFileReference } from './file-reference-context';
 import { useBrowserAction } from './browser-action-context';
 import { Button } from './button';
-import { FileSourceCode } from './file-source-code';
+import { CodeBlockFoldActions } from './code-block-fold-controls';
+import { CodeSource } from './code-source';
 import { Empty, EmptyDescription, EmptyHeader } from './empty';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './sheet';
 import { Spinner } from './spinner';
 import { toast } from './toast-manager';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
+import { useCodeFolding } from './use-code-folding';
+import { useCodeSourceRegistration } from './use-code-source-registration';
 import { useUI, type UIMessage } from './use-ui';
+import { cn } from './utils';
+import { WordWrapButton } from './word-wrap-button';
 
 const errors = {
   FILE_NOT_FOUND: 'The referenced file does not exist.',
@@ -45,6 +49,7 @@ export function FilePreviewSheet({
   // One reader per opening: provider rerenders must not replace the displayed snapshot.
   const reader = useFileReference();
   const [readFile] = useState(() => providedReader ?? reader);
+  const [wrap, setWrap] = useState(true);
   const { t } = useUI();
   const title = useRef<HTMLHeadingElement>(null);
   const store = annotations?.store;
@@ -60,6 +65,13 @@ export function FilePreviewSheet({
   }>(() => (snapshot ? { file: snapshot.file, snapshot } : {}));
   const target = markdownLink(reference.href);
   const path = state.file?.path ?? (target.kind === 'file' ? target.path : reference.href);
+  const extension = path.split('.').at(-1)?.toLowerCase();
+  const language =
+    ({ mjs: 'js', cjs: 'js', py: 'python', md: 'markdown', htm: 'html' } as Record<string, string>)[
+      extension ?? ''
+    ] ?? extension;
+  const folding = useCodeFolding(state.file?.text ?? '', language);
+  const foldActions = folding.actions;
   useEffect(() => {
     if (snapshot || !readFile) return;
     let active = true;
@@ -94,11 +106,11 @@ export function FilePreviewSheet({
     >
       <ResizableFileSheetContent
         data-slot="file-preview"
-        className="w-[min(44rem,calc(100vw-2rem))] gap-0 sm:max-w-none"
+        className="w-[min(64rem,max(44rem,80vw),calc(100vw-2rem))] gap-0 sm:max-w-none"
         initialFocus={title}
         finalFocus={finalFocus}
         onKeyDownCapture={(event) => {
-          // The copy tooltip must not consume the Sheet's Escape action.
+          // Header tooltips must not consume the Sheet's Escape action.
           if (
             event.key === 'Escape' &&
             !(event.target instanceof Element && event.target.closest('[data-annotation-controls]'))
@@ -110,9 +122,19 @@ export function FilePreviewSheet({
         }}
       >
         <SheetHeader className="shrink-0 border-b pr-12">
-          <SheetTitle ref={title} tabIndex={-1} className="focus:outline-none">
+          <SheetTitle
+            ref={title}
+            tabIndex={-1}
+            className={cn('break-all focus:outline-none', foldActions ? 'pr-22' : 'pr-8')}
+          >
             {path.replace(/\/+$/, '').split('/').at(-1) || '/'}
           </SheetTitle>
+          {state.file?.text && (
+            <div className="absolute top-3 right-10 flex items-center gap-1">
+              {foldActions && <CodeBlockFoldActions {...foldActions} />}
+              <WordWrapButton wrap={wrap} onToggle={() => setWrap((value) => !value)} />
+            </div>
+          )}
           <div className="flex items-center gap-1">
             <SheetDescription className="min-w-0 font-mono text-xs break-all">
               {path}
@@ -127,6 +149,9 @@ export function FilePreviewSheet({
             snapshot={state.snapshot}
             annotations={annotations}
             open={open}
+            wrap={wrap}
+            language={language}
+            folding={folding}
           />
         ) : state.error !== undefined ? (
           <p role="alert" className="p-4 text-sm text-destructive">
@@ -238,12 +263,18 @@ function PreviewSource({
   snapshot,
   annotations,
   open,
+  wrap,
+  language,
+  folding,
 }: {
   file: FilePreview;
   href: string;
   snapshot?: FileSnapshot;
   annotations?: { store: AnnotationStore<unknown>; id: number; ref: unknown };
   open: boolean;
+  wrap: boolean;
+  language?: string;
+  folding: ReturnType<typeof useCodeFolding>;
 }) {
   const { t } = useUI();
   const target = markdownLink(href);
@@ -252,35 +283,21 @@ function PreviewSource({
       ? { start: target.startLine, end: target.endLine ?? target.startLine }
       : undefined;
   const viewport = useRef<HTMLDivElement>(null);
-  const unregister = useRef<(() => void) | undefined>(undefined);
   const store = annotations?.store;
   const id = annotations?.id;
-  const ready = useCallback(
-    (source: HTMLElement) => {
-      unregister.current?.();
-      if (open && store && snapshot && id !== undefined) {
-        unregister.current = store.registerText({
-          ref: snapshot.ref,
-          sourceRef: snapshot.sourceRef,
-          source: file.text,
-          segments: fileTextSegments(source, file.text),
-        });
-        store.fileMounted(id);
-      }
-    },
-    [open, store, snapshot, file, id],
+  const mounted = useCallback(() => {
+    if (id !== undefined) store?.fileMounted(id);
+  }, [store, id]);
+  const ready = useCodeSourceRegistration(
+    store,
+    open ? snapshot : undefined,
+    file.text,
+    folding,
+    mounted,
   );
-  useLayoutEffect(
-    () => () => {
-      unregister.current?.();
-      unregister.current = undefined;
-    },
-    [open, snapshot],
-  );
+  const { model, folded, toggle } = folding;
   const start = lines?.start;
-  // Shiki splits LF/CRLF, while source locations also count lone CR as a line ending.
-  const code = useMemo(() => file.text.replace(/\r\n?/g, '\n'), [file.text]);
-  const count = code.split('\n').length;
+  const count = model.lines.length;
   useLayoutEffect(() => {
     const box = viewport.current;
     const line = box?.querySelector<HTMLElement>(`[data-code-line="${start}"]`);
@@ -288,11 +305,6 @@ function PreviewSource({
       box.scrollTop +=
         line.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
   }, [file, start]);
-  const extension = file.path.split('.').at(-1)?.toLowerCase();
-  const language =
-    ({ mjs: 'js', cjs: 'js', py: 'python', md: 'markdown', htm: 'html' } as Record<string, string>)[
-      extension ?? ''
-    ] ?? extension;
   return (
     <>
       {lines && (
@@ -313,11 +325,20 @@ function PreviewSource({
             </EmptyHeader>
           </Empty>
         ) : (
-          <FileSourceCode
-            code={code}
+          <CodeSource
+            model={model}
+            folded={folded}
+            toggle={toggle}
+            lineNumbers
+            waitForHighlighting
             onReady={ready}
             language={language}
             highlightedLines={lines}
+            wrap={wrap}
+            preProps={{
+              className:
+                'm-0 min-h-full min-w-full overflow-visible text-sm not-data-wrap:w-max focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
+            }}
           />
         )}
       </div>

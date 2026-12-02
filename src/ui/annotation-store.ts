@@ -835,21 +835,31 @@ export class AnnotationStore<TRef> {
     }
     const request = ++this.locating;
     try {
-      const fileSnapshot = this.fileSnapshots.get(sourceKey(target));
+      const key = sourceKey(target);
+      const fileSnapshot = this.fileSnapshots.get(key);
       const resolution = this.resolve(target);
       this.checkResolution(target, resolution);
       const source = resolution.status === 'ready' ? resolution.text : undefined;
       if (request !== this.locating) return;
-      if (fileSnapshot) await this.showFile(fileSnapshot);
-      else if (!isElementAnnotationRef(target.ref)) {
-        if (this.fileView?.open) this.closeFile();
-        if (this.options?.adapter) await this.options.adapter.locate(copy(target));
+      if (fileSnapshot) {
+        const displayed = this.fileView?.open ? this.fileView.snapshot : undefined;
+        const mounted =
+          displayed &&
+          sourceKey(displayed) === key &&
+          [...this.texts.values()].some((item) => sourceKey(item) === key);
+        if (!mounted) await this.showFile(fileSnapshot);
+      }
+      if (!isElementAnnotationRef(target.ref)) {
+        if (!fileSnapshot) {
+          if (this.fileView?.open) this.closeFile();
+          if (this.options?.adapter) await this.options.adapter.locate(copy(target));
+        }
         if (request !== this.locating) return;
         const registration = [...this.texts.values()].find(
           (item) =>
             item.locate &&
-            (!this.options?.adapter || item.locateAfterAdapter) &&
-            sourceKey(item) === sourceKey(target) &&
+            (fileSnapshot || !this.options?.adapter || item.locateAfterAdapter) &&
+            sourceKey(item) === key &&
             (target.text === undefined || item.source === source),
         );
         if (registration) await registration.locate?.(copy(target));
@@ -863,7 +873,6 @@ export class AnnotationStore<TRef> {
       );
       const objectElement = mediaTarget ? await this.locateObject(target, request) : undefined;
       if (request !== this.locating) return;
-      const key = sourceKey(target);
       const registrations = [...this.texts.values()].filter(
         (item) => sourceKey(item) === key && (!target.text || item.source === source),
       );

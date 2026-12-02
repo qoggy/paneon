@@ -8,7 +8,7 @@ Use fixed upstream presentation primitives for Markdown code blocks and linked-f
 
 ### Requirement: Reuse fixed upstream code block primitives within Markdown
 
-Markdown fenced code and linked-file source previews SHALL compose a shared internal set of shadcn Base Code Block presentation primitives with matching component styles. The adopted code, styles, source revision or registry identity, integrity digests, license and local adaptations SHALL be recorded. Reuse SHALL NOT introduce runtime upstream downloads, a full theme upgrade, new public UI exports or changes to the existing public Markdown and CodeBlock props. Existing CodeText and DiffView callers outside these Markdown paths SHALL retain their behavior.
+Default Markdown fenced code, linked-file source previews and CodeBlock SHALL use shared source rendering and folding over the internal shadcn Base Code Block presentation primitives. Each entry SHALL supply its own source coordinates and presentation options. The adopted code, styles, source revision or registry identity, integrity digests, license and local adaptations SHALL be recorded. Reuse SHALL NOT introduce runtime upstream downloads, a full theme upgrade, new public UI exports or changes to the existing public Markdown and CodeBlock props. Existing CodeText and DiffView callers outside these Markdown paths SHALL retain their behavior.
 
 #### Scenario: Render both paths from the installed package
 
@@ -22,7 +22,7 @@ Markdown fenced code and linked-file source previews SHALL compose a shared inte
 
 ### Requirement: Compose Markdown code headers without changing operation semantics
 
-Default fenced code blocks SHALL use upstream Header, Title, Actions and Content composition while retaining current language labels, icons, copy and wrap controls. They SHALL initially wrap long lines and SHALL NOT display line numbers or introduce fence metadata syntax or new control options. Header actions SHALL stay outside horizontally scrolling content. Controls SHALL preserve keyboard interaction, accessible state, English/Simplified Chinese messages and both themes. Copy SHALL use the existing browserAction host bridge once, preserve pending/disabled/focus and observable success/failure feedback, and copy only the existing code string with its whitespace and parsed newline behavior. Header and control text SHALL NOT enter copied source or annotation coordinates.
+Default fenced code blocks SHALL use upstream Header, Title, Actions and Content composition while retaining current language labels, icons, copy and wrap controls. They SHALL initially wrap long lines and SHALL NOT display line numbers or introduce fence metadata syntax. JSON and JSONC fences SHALL offer the shared CodeBlock folding controls for multiline objects and arrays. Header actions SHALL stay outside horizontally scrolling content. Controls SHALL preserve keyboard interaction, accessible state, English/Simplified Chinese messages and both themes. Copy SHALL use the existing browserAction host bridge once, preserve pending/disabled/focus and observable success/failure feedback, and copy only the existing code string with its whitespace and parsed newline behavior. Header and control text SHALL NOT enter copied source or annotation coordinates.
 
 #### Scenario: Toggle wrapping while reading a long fenced block
 
@@ -34,14 +34,26 @@ Default fenced code blocks SHALL use upstream Header, Title, Actions and Content
 - **WHEN** a reader invokes copy and the host clipboard operation is pending, succeeds or fails
 - **THEN** only one host copy runs, pending activation is blocked with focus retained, and the appropriate success or failure remains visible without a direct duplicate clipboard call or silently discarded exception
 
+#### Scenario: Locate a Markdown annotation inside a folded code fence
+
+- **WHEN** a reader locates a Markdown annotation hidden by JSON folding in a default code fence
+- **THEN** the source renderer reveals the intersecting folds and the page selects the range in the original Markdown, with unrelated folds left in their current state
+
 ### Requirement: Preserve linked-file numbering and existing line highlights
 
-Linked-file previews SHALL use upstream Content line numbering and Line highlight presentation for the existing one-based inclusive `#Lx-Ly` range. They SHALL retain file-language inference, original file content, current status text and automatic target-line scrolling. Opening without a line range SHALL show the source without a range highlight. Out-of-range handling SHALL retain current semantics, without inventing source lines. FilePreviewSheet SHALL retain its existing file title, path copy, sizing, focus, close, loading and error responsibilities; the content SHALL NOT add a duplicate header or new controls. Empty files SHALL retain the existing Empty state.
+Linked-file previews SHALL use upstream Content line numbering and Line highlight presentation for the existing one-based inclusive `#Lx-Ly` range. They SHALL retain file-language inference, original file content, current status text and automatic target-line scrolling. Opening without a line range SHALL show the source without a range highlight. Out-of-range handling SHALL retain current semantics, without inventing source lines. FilePreviewSheet SHALL retain its existing file title, path copy, sizing, focus, close, loading and error responsibilities and use one header for its controls. Empty files SHALL retain the existing Empty state.
+
+The sheet SHALL open at 80% of the viewport width, clamped to 44–64rem and reduced as needed to keep 2rem of the viewport visible. Users SHALL be able to resize it using the existing handle. For a nonempty file, the header SHALL show the shared word-wrap toggle beside Close, initially on for each opening.
 
 #### Scenario: Open a link to a line range
 
 - **WHEN** a Markdown link opens a readable text file with `#L7-L10`
 - **THEN** its actual numbered lines 7 through 10 are highlighted, the start line is revealed near the existing viewport position, and the surrounding source remains readable and selectable
+
+#### Scenario: Toggle wrapping in a linked-file preview
+
+- **WHEN** a reader toggles wrapping off using the header button
+- **THEN** long source lines can scroll horizontally while the header stays in place and line numbers, highlights and annotation offsets use the original logical lines
 
 #### Scenario: Handle missing and out-of-range anchors
 
@@ -52,6 +64,25 @@ Linked-file previews SHALL use upstream Content line numbering and Line highligh
 
 - **WHEN** a reader opens an empty, loading or unreadable linked file or closes a preview
 - **THEN** existing empty/loading/error UI and focus restoration remain, without duplicate content headers or new file-reading behavior
+
+### Requirement: Fold JSON structures in linked-file previews
+
+Linked JSON and JSONC files SHALL open fully expanded. The preview SHALL share CodeBlock's line controls, ellipsis summaries and bulk actions for multiline objects and arrays. Bulk collapse SHALL preserve a root object's field overview and may collapse a root array. The sheet header SHALL place Expand all and Collapse all beside Word wrap when there are foldable sections. Visible source lines SHALL retain their original numbers and annotation offsets.
+
+#### Scenario: Open a file range and fold its contents
+
+- **WHEN** a Markdown link opens a JSON range and the reader folds the containing structure
+- **THEN** the preview initially reveals and highlights the original range, then allows the reader to collapse it and shows the original numbers on the remaining rows
+
+#### Scenario: Locate an annotation within a folded section
+
+- **WHEN** a reader locates an annotation on the file snapshot currently open in the drawer
+- **THEN** the preview expands the folds intersecting the annotation, leaves unrelated folds in their current state and positions the original text selection
+
+#### Scenario: Locate an annotation after closing the preview
+
+- **WHEN** a reader locates an annotation on a retained JSON snapshot and its drawer is closed or displaying a different snapshot
+- **THEN** the retained snapshot opens fully expanded and reveals the original annotated text
 
 ### Requirement: Retain exact annotation mappings through presentation changes
 

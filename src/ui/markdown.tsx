@@ -31,11 +31,13 @@ import { parseFrontmatter } from './markdown-frontmatter';
 import { MarkdownFrontmatter } from './markdown-frontmatter-view';
 import { Mermaid } from './mermaid';
 import { MarkdownCodeBlock } from './markdown-code-block';
+import { MarkdownCodeRevealContext } from './markdown-code-reveal';
 import { markdownCodeText } from './code-highlighting';
 import { ImageContent } from './image';
 import { useImagePreview } from './image-preview';
 import { MarkdownOutline } from './markdown-outline';
 import { useUI } from './use-ui';
+import type { CodeReveal } from './use-code-reveal';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 import { markdownLink, markdownLinkAddress } from '../shared/file-references';
 import type { FileReferenceRequest } from '../shared/file-references';
@@ -364,6 +366,7 @@ function AnnotatedMarkdown<TRef>({
   const { t } = useUI();
   useAnnotations<TRef>();
   const root = useRef<HTMLDivElement>(null);
+  const codeReveals = useMemo(() => new Set<CodeReveal>(), []);
   const key = annotationKey(target);
   const reference = useMemo(() => JSON.parse(key) as TRef, [key]);
   // A prop refresh must not silently reattach a saved/in-progress annotation to newer text.
@@ -403,7 +406,20 @@ function AnnotatedMarkdown<TRef>({
           return mapped;
         },
       );
-      unregister = store.registerText({ ref: reference, source, segments });
+      unregister = store.registerText({
+        ref: reference,
+        source,
+        segments,
+        locate: codeReveals.size
+          ? async ({ text }) => {
+              if (text)
+                await Promise.all(
+                  Array.from(codeReveals, (reveal) => Promise.resolve(reveal(text))),
+                );
+            }
+          : undefined,
+        locateAfterAdapter: true,
+      });
     };
     register();
     // Highlighting replaces Text nodes after tokenization; rebind their original source offsets.
@@ -413,18 +429,20 @@ function AnnotatedMarkdown<TRef>({
       observer.disconnect();
       unregister?.();
     };
-  }, [store, reference, source, props.components, props.frontmatter, plugins]);
+  }, [store, reference, source, props.components, props.frontmatter, plugins, codeReveals]);
   return (
     <>
-      <MarkdownContent
-        {...props}
-        rootRef={root}
-        annotated
-        annotationReference={reference}
-        rehypePlugins={plugins}
-      >
-        {source}
-      </MarkdownContent>
+      <MarkdownCodeRevealContext.Provider value={codeReveals}>
+        <MarkdownContent
+          {...props}
+          rootRef={root}
+          annotated
+          annotationReference={reference}
+          rehypePlugins={plugins}
+        >
+          {source}
+        </MarkdownContent>
+      </MarkdownCodeRevealContext.Provider>
       {source !== children && (
         <p role="status" className="mt-2 text-xs text-muted-foreground" data-markdown-retained="">
           {t(

@@ -20,6 +20,25 @@ export const fileSourceCases = [
   { file: 'blank-lines.note', label: '连续空行', text: '\n\n\n', anchor: '' },
 ];
 
+const orderSource = [
+  '{',
+  '  // Delimiters in a comment ([{}]).',
+  '  "orders": [',
+  '    {',
+  '      "id": "ORD-0600",',
+  '      "customer": {',
+  '        "name": "示例客户🙂",',
+  '        "region": "华东",',
+  '      },',
+  '    },',
+  '  ],',
+  '  "metadata": {',
+  '    "note": "Keep this section folded",',
+  '  },',
+  '}',
+  '',
+].join('\r\n');
+
 export async function startFileReferenceFixture() {
   const { startServer } = await import(new URL('../runtime-fixture.ts', import.meta.url).href);
   const root = await mkdtemp(join(tmpdir(), 'paneon-file-references-'));
@@ -27,8 +46,11 @@ export async function startFileReferenceFixture() {
   try {
     await mkdir(join(root, 'docs'));
     const source =
-      Array.from({ length: 180 }, (_, i) => `export const line${i + 1} = ${i + 1};`).join('\n') +
-      '\n';
+      Array.from({ length: 180 }, (_, i) =>
+        i === 153
+          ? `export const line154 = '${'longValue'.repeat(32)}';`
+          : `export const line${i + 1} = ${i + 1};`,
+      ).join('\n') + '\n';
     await writeFile(join(root, 'source.ts'), source);
     await writeFile(join(root, 'docs/source.ts'), 'export const documentRelative = true;\n');
     await writeFile(join(root, '文件 名.ts'), 'export const unicodePath = true;\n');
@@ -37,6 +59,7 @@ export async function startFileReferenceFixture() {
       'const first = 1;\rconst second = 2;\rconst third = 3;',
     );
     await writeFile(join(root, 'plain.txt'), 'First 😀\r\nSecond plain\rThird');
+    await writeFile(join(root, 'orders.jsonc'), orderSource);
     await writeFile(join(root, 'empty.txt'), '');
     await writeFile(join(root, 'binary.bin'), Buffer.from([0, 1, 2]));
     await writeFile(join(root, 'large.txt'), Buffer.alloc(1024 * 1024 + 1, 65));
@@ -51,6 +74,7 @@ export async function startFileReferenceFixture() {
       '4. [source.ts:153–159](./source.ts#L153-L159)',
       `5. [file:// 本地文件](${pathToFileURL(join(root, 'source.ts')).href}#L8) · [VS Code](vscode://file${root}/source.ts:153)`,
       '6. [HTTPS 网页](https://example.com/)',
+      '7. [订单 JSONC](./orders.jsonc#L7-L8)',
       '## 异常情况',
       '[不存在](./missing.ts) · [空文件](./empty.txt) · [二进制](./binary.bin) · [过大文件](./large.txt) · [超出行号](./source.ts#L999) · [目录](./docs/)',
       '[中文路径](./文件%20名.ts#L1) · [CR 换行](./source-cr.ts#L2) · [纯文本与 CRLF](./plain.txt)',

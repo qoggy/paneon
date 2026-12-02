@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { startServer } from '../runtime-fixture.ts';
-import { selectAnnotationText, submitAnnotations } from './annotation-tools.mjs';
+import {
+  openAnnotationDirectory,
+  selectAnnotationText,
+  submitAnnotations,
+} from './annotation-tools.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'paneon-markdown-highlighting-'));
 const artifacts = process.env.PANEON_TEST_ARTIFACTS ?? '/tmp/paneon-markdown-highlighting-evidence';
@@ -14,6 +18,30 @@ const code =
 const source = '# 代码批注\r\n\r\n```ts\r\n' + code.replaceAll('\n', '\r\n') + '```';
 const renderedCode = code.replaceAll('\n', '\r\n').replace(/\r\n$/, '\n');
 const plainSource = '```ts\n' + code + '```';
+const foldingSource = [
+  '# JSONC 配置',
+  '',
+  '```jsonc',
+  '{',
+  '  // Delimiters in a comment ([{}]).',
+  '  "orders": {',
+  '    "customer": "示例🙂",',
+  '    "region": "华东",',
+  '  },',
+  '  "metadata": {',
+  '    "note": "Keep folded",',
+  '  },',
+  '}',
+  '```',
+  '',
+  '```json',
+  '{',
+  '  "items": [',
+  '    "another block"',
+  '  ]',
+  '}',
+  '```',
+].join('\r\n');
 const languages = [
   ['js', 'const enabled = true;'],
   ['json', '{ "enabled": true, "count": 42 }'],
@@ -34,7 +62,12 @@ try {
     await readPanelFixture(new URL('./markdown-highlighting-fixture.txt', import.meta.url)),
   );
   service = await startServer(join(root, 'runtime'));
-  const panel = await service.runtime.run(entry, root, { source, plainSource, languages }, false);
+  const panel = await service.runtime.run(
+    entry,
+    root,
+    { source, plainSource, languages, foldingSource },
+    false,
+  );
   browser = await chromium.launch({
     headless: true,
     channel: process.env.PANEON_TEST_BROWSER_CHANNEL ?? 'chrome',
@@ -57,6 +90,13 @@ try {
     await annotated.locator('code').textContent(),
     renderedCode,
     'Code must preserve whitespace, blank lines and Unicode.',
+  );
+  assert.equal(await annotated.locator('[data-code-line="3"]').isVisible(), true);
+  assert.equal(await annotated.locator('[data-code-line]').last().isVisible(), false);
+  assert.equal(
+    await annotated.locator('[data-code-line]:visible').count(),
+    renderedCode.split('\n').length - 1,
+    'Only the empty row after the final newline is hidden.',
   );
   const colors = await annotated
     .locator('[data-shiki-token]')
@@ -277,6 +317,47 @@ try {
     await frame.getByTestId('mermaid').locator('[data-slot="markdown-code-block"]').count(),
     0,
   );
+  const jsonBlocks = frame.getByTestId('folding').locator('[data-slot="markdown-code-block"]');
+  const jsonc = jsonBlocks.first();
+  const json = jsonBlocks.nth(1);
+  await jsonc.locator('[data-shiki-token]').first().waitFor();
+  const jsoncText = await jsonc.locator('code').textContent();
+  const quote = '"customer": "示例🙂",\r\n    "region": "华东"';
+  const quoteStart = jsoncText.indexOf(quote);
+  assert.ok(quoteStart >= 0);
+  assert.equal(await jsonc.locator('pre').getAttribute('data-numbered'), null);
+  await selectAnnotationText(
+    frame,
+    '[data-testid="folding"] pre[data-language="jsonc"] code',
+    quoteStart,
+    quoteStart + quote.length,
+  );
+  await frame.locator('[data-annotation-action]').click();
+  const editor = frame.locator('[data-annotation-editor] textarea');
+  await editor.fill('折叠后定位 Markdown 原文');
+  await editor.press('Enter');
+  await editor.waitFor({ state: 'hidden' });
+  const collapseAll = { name: '全部折叠', exact: true };
+  await jsonc.getByRole('button', collapseAll).click();
+  await json.getByRole('button', collapseAll).click();
+  assert.equal(await jsonc.locator('[data-code-line="4"]').count(), 0);
+  assert.equal(await json.locator('[data-code-line="3"]').count(), 0);
+  await openAnnotationDirectory(frame);
+  await frame.getByRole('button', { name: '定位批注 2', exact: true }).click();
+  await jsonc.locator('[data-code-line="4"]').waitFor();
+  assert.equal(await jsonc.evaluate((el) => el.ownerDocument.getSelection().toString()), quote);
+  assert.equal(await jsonc.locator('[data-code-line="8"]').count(), 0);
+  assert.equal(await json.locator('[data-code-line="3"]').count(), 0);
+  await page.keyboard.press('Escape');
+  await submitAnnotations(frame);
+  const foldEvents = await service.runtime.events(panel.instanceId, 'markdown-folding', 100, 0);
+  const saved = foldEvents.events.at(-1).payload.annotations.at(-1);
+  const originalStart = foldingSource.indexOf(quote);
+  assert.deepEqual(saved.targets, [
+    { ref: 'folding', text: { start: originalStart, end: originalStart + quote.length, quote } },
+  ]);
+  assert.equal(await frame.getByTestId('plugin-json').locator('[data-fold-toggle]').count(), 0);
+  assert.equal(await frame.getByTestId('plugin-json').locator('.custom-syntax').count(), 2);
   await frame.locator('body').press('ControlOrMeta+A');
   assert.equal(
     await frame
@@ -288,7 +369,7 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(externalRequests, [], 'Code, themes and Mermaid use packaged local assets.');
   console.log(
-    'Markdown highlighting passed: toolbar, language labels, wrap and horizontal scrolling, real clipboard and failure feedback, keyboard focus and toggle semantics, tooltips, themes, custom renderers, Mermaid, updates and exact CRLF annotation selection/locate/submit.',
+    'Markdown highlighting passed: shared code rendering, JSON/JSONC folding, exact CRLF annotation selection/locate/submit, toolbar, wrapping, clipboard, themes, custom renderers and Mermaid.',
   );
 } finally {
   await browser?.close();

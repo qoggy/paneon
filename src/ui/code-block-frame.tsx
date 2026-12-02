@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
-import { CodeXml, Copy, WrapText } from 'lucide-react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
+import { CodeXml, Copy } from 'lucide-react';
 import { useBrowserAction } from './browser-action-context';
 import { Button } from './button';
+import { CodeBlockFoldActions } from './code-block-fold-controls';
 import {
   CodeBlockActions,
   CodeBlockHeader,
@@ -11,6 +12,7 @@ import {
 import { toast } from './toast-manager';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 import { useUI } from './use-ui';
+import { WordWrapButton } from './word-wrap-button';
 
 const languageNames: Record<string, string> = {
   js: 'JavaScript',
@@ -44,7 +46,7 @@ export function CodeBlockFrame({
   defaultWrap = true,
   className,
   'data-slot': slot = 'code-block',
-  leadingActions,
+  foldActions,
   children,
 }: {
   code: string;
@@ -53,7 +55,7 @@ export function CodeBlockFrame({
   defaultWrap?: boolean;
   className?: string;
   'data-slot'?: string;
-  leadingActions?: ReactNode;
+  foldActions?: ComponentProps<typeof CodeBlockFoldActions>;
   children: (wrap: boolean) => ReactNode;
 }) {
   const { t } = useUI();
@@ -78,26 +80,8 @@ export function CodeBlockFrame({
 
   const actions = (
     <CodeBlockActions data-annotation-controls="" className="select-none">
-      {leadingActions}
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              type="button"
-              variant={wrap ? 'secondary' : 'ghost'}
-              size="icon-xs"
-              aria-label={t('Word wrap')}
-              aria-pressed={wrap}
-              onClick={() => setWrap((value) => !value)}
-            >
-              <WrapText className="size-4" strokeWidth={1.5} aria-hidden="true" />
-            </Button>
-          }
-        />
-        <TooltipContent>
-          {t(wrap ? 'Word wrap is on. Click to turn off.' : 'Word wrap is off. Click to turn on.')}
-        </TooltipContent>
-      </Tooltip>
+      {foldActions && <CodeBlockFoldActions {...foldActions} />}
+      <WordWrapButton wrap={wrap} onToggle={() => setWrap((value) => !value)} />
       <Tooltip>
         <TooltipTrigger
           render={

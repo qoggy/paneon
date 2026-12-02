@@ -1,6 +1,6 @@
 import { createScanner } from 'jsonc-parser';
 
-type SourceLine = { start: number; end: number };
+type SourceLine = { start: number; end: number; next: number };
 export type JsonSection = {
   start: number;
   end: number;
@@ -46,15 +46,17 @@ function jsonSections(source: string): JsonSection[] {
   return sections.sort((a, b) => a.start - b.start);
 }
 
-export function codeBlockSource(code: string, json: boolean) {
-  const display = code.replace(/\r\n?/g, '\n');
+export function codeBlockSource(code: string, json: boolean, preserveLineEndings = false) {
+  const display = preserveLineEndings ? code : code.replace(/\r\n?/g, '\n');
+  const lines: SourceLine[] = [];
   let start = 0;
-  const lines: SourceLine[] = display.split('\n').map((line) => {
-    const end = start + line.length;
-    const span = { start, end };
-    start = end + 1;
-    return span;
-  });
+  for (const match of display.matchAll(/\r\n?|\n/g)) {
+    const end = match.index;
+    const next = end + match[0].length;
+    lines.push({ start, end, next });
+    start = next;
+  }
+  lines.push({ start, end: display.length, next: display.length });
   const sections = json ? jsonSections(display) : [];
   const bulkFolded = new Set(
     sections.filter((section) => !section.rootObject).map(({ start }) => start),
@@ -66,7 +68,7 @@ export function visibleCodeRows(
   model: ReturnType<typeof codeBlockSource>,
   folded: ReadonlySet<number>,
 ): CodeRow[] {
-  const { display, lines, sections } = model;
+  const { lines, sections } = model;
   const rows: CodeRow[] = [];
   let next = 0;
   for (let line = 0; line < lines.length; line++) {
@@ -83,7 +85,7 @@ export function visibleCodeRows(
         while (next < sections.length && sections[next].start < cursor) next++;
       }
     }
-    const end = Math.min(lines[line].end + 1, display.length);
+    const end = lines[line].next;
     if (cursor < end) row.parts.push({ from: cursor, to: end, line });
     rows.push(row);
   }
