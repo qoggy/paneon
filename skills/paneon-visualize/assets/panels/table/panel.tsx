@@ -449,7 +449,7 @@ function TablePanel() {
 }
 export default definePanel({
   id: 'table',
-  requires: { paneon: '>=0.7.0 <0.8.0' },
+  requires: { paneon: '>=0.8.0 <0.9.0' },
   input: tableParamsSchema,
   render: TablePanel,
 });

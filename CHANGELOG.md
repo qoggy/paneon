@@ -7,18 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-02
+
 ### Added
 
-- Fold multiline JSON and JSONC objects and arrays in `CodeBlock`, one section at a time or from the toolbar. Click the ellipsis to expand a section. Copying uses the complete source, and locating an annotation opens any folds covering it.
-- Set the initial layout mode in custom `DiffView` components with `defaultMode` and respond to menu selections with `onModeChange`.
+- Fold multiline JSON and JSONC objects and arrays in `CodeBlock`, Markdown code blocks, and linked-file previews. Fold individual sections or use the toolbar to fold or expand them together. Locating an annotation opens the folds that cover it, and copying code includes folded lines.
+- Set the initial layout mode in custom `DiffView` components with `defaultMode` and respond to layout menu changes with `onModeChange`.
 
 ### Changed
 
-- Default to Auto in `DiffView`, Diff Review, and Git Review. Auto uses unified view for edits that only add or only remove lines, including when additions and deletions occur in separate places. Replacements open side by side. The toolbar shows the current layout, and the menu marks the selected mode. Manual choices carry across files in the same review.
+- Default to Auto in `DiffView`, Diff Review, and Git Review. Auto uses unified view when each edit only adds or removes lines, even when a file has both kinds of edits in separate places. Replacements open side by side. The toolbar shows the current layout, and the menu marks the selected mode. Manual choices carry across files in the same review.
+- Submit or correct an answer directly on the question page when Choose has only one question.
+- Open linked files from Markdown in a wider, resizable preview with a word-wrap toggle.
+- Keep changed files and commit details in a full-height column beside the diff in Git Review history, so resizing the diff leaves their layout in place.
 
 ### Fixed
 
-- Locate annotations on unchanged lines from the old version in unified diffs, including after switching from side-by-side view.
+- Locate diff annotations without switching layouts, including annotations on unchanged lines from the old version in unified view.
+- Show a final newline addition or removal on its own row while leaving matching line text unhighlighted.
 
 ## [0.7.1] - 2026-11-17
 
@@ -201,7 +207,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automatic source reload, restoration of stored pages on demand, limits on resident page resources, and cleanup of obsolete generated files.
 - Runnable explanation examples for dining philosophers and Sentinel's sliding window, plus a read-only GitHub pull request workspace using the local `gh` CLI.
 
-[unreleased]: https://github.com/qoggy/paneon/compare/v0.7.1...develop
+[unreleased]: https://github.com/qoggy/paneon/compare/v0.8.0...0.8.x
+[0.8.0]: https://github.com/qoggy/paneon/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/qoggy/paneon/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/qoggy/paneon/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/qoggy/paneon/compare/v0.5.0...v0.6.0

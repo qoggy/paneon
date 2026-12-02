@@ -146,7 +146,7 @@ try {
     );
     const geometry = await files.evaluate((el) => {
       const workspace = el.closest('[data-history-workspace]');
-      const details = workspace.querySelector('[data-commit-details]');
+      const details = workspace.querySelector('[data-commit-details]')?.closest('section');
       const row = el.querySelector('[data-file-id]');
       const toolbar = el.querySelector('[role=toolbar]');
       const scroll = el.querySelector('[data-file-scroll]');

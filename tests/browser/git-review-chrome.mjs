@@ -215,9 +215,9 @@ try {
     });
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto(f.url(singlePanel));
-    const pane = frame.locator(`[data-diff-scroll="${side}"]`);
+    const pane = frame.locator('[data-diff-scroll="unified"]');
     await pane.waitFor();
-    assert.equal(await frame.getByText(/^(?:Mode|模式)[:：]/).count(), 0);
+    assert.equal((await button('对比方式').innerText()).trim(), '单列对比');
     assert.equal(await frame.locator('[data-diff-divider]').count(), 0);
     assert.equal(await frame.locator('[data-diff-source-header]').count(), 1);
     assert.equal(await frame.locator(`[data-code-side="${side}"]`).count(), 340);

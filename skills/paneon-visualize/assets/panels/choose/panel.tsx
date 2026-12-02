@@ -710,7 +710,7 @@ function ChoosePanel() {
 }
 export default definePanel({
   id: 'choose',
-  requires: { paneon: '>=0.7.0 <0.8.0' },
+  requires: { paneon: '>=0.8.0 <0.9.0' },
   input: chooseParamsSchema,
   render: ChoosePanel,
 });
