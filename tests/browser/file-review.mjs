@@ -792,6 +792,33 @@ try {
   assert.equal(await search.inputValue(), '');
   assert.equal(directoryReads.filter((input) => input.fileIndex === 1).length, 1);
   assert.ok(directoryReads.every((input) => !('files' in input) && typeof input.path === 'string'));
+
+  await row(2).click();
+  await line(1).filter({ hasText: 'toBe(42)' }).waitFor();
+  await Promise.all([
+    writeFile(join(root, 'review-source/00-new.ts'), 'const added = true;\n'),
+    writeFile(join(root, 'review-source/01-new.ts'), 'const alsoAdded = true;\n'),
+    writeFile(join(root, 'review-tests/api.test.ts'), 'expect(directoryValue).toBe(43);\n'),
+  ]);
+  const refresh = frame.getByRole('button', { name: '刷新', exact: true });
+  assert.equal(await refresh.getAttribute('data-variant'), 'outline');
+  assert.equal(await refresh.getAttribute('data-size'), 'icon-sm');
+  await refresh.click();
+  await line(1).filter({ hasText: 'toBe(43)' }).waitFor();
+  assert.equal(await path.textContent(), 'review-tests/api.test.ts');
+  assert.equal(await row(3).getAttribute('aria-pressed'), 'true');
+  assert.equal(await row(1).textContent(), '00-new.ts');
+  assert.equal(await row(2).textContent(), '01-new.ts');
+  assert.equal(await frame.getByRole('button', { name: 'api.ts', exact: true }).count(), 0);
+  await page.screenshot({ path: join(artifacts, 'directory-refreshed.png') });
+
+  await comments.locate(1);
+  await frame.getByRole('note').filter({ hasText: '回看保留快照' }).waitFor();
+  await line(1).filter({ hasText: 'export const directoryValue' }).waitFor();
+  assert.equal(await path.textContent(), 'review-source/api.ts');
+  assert.equal(await viewport.evaluate(() => document.getSelection().toString()), 'directoryValue');
+  await frame.getByRole('button', { name: '返回当前浏览', exact: true }).click();
+  await line(1).filter({ hasText: 'toBe(43)' }).waitFor();
   await submit();
   const directoryEvent = (
     await service.runtime.events(directoryPanel.instanceId, 'directory-test', 100, 0)

@@ -18,6 +18,7 @@ try {
     writeFile(join(root, 'original.ts'), 'export const value = 1;\n'),
     writeFile(join(root, 'proposed.ts'), 'export const value = 2;\n'),
     writeFile(join(root, 'added.ts'), 'export const added = true;\n'),
+    writeFile(join(root, 'other.ts'), 'export const value = 1;\n'),
   ]);
   service = await startServer(join(root, 'data'));
   await service.app.inject({
@@ -37,7 +38,7 @@ try {
     },
     { displayPath: 'lib/workflow/prompts/added.ts', oldPath: null, newPath: 'added.ts' },
     { displayPath: 'docs/obsolete.ts', oldPath: 'original.ts', newPath: null },
-    { displayPath: 'z-root.ts', oldPath: 'original.ts', newPath: 'original.ts' },
+    { displayPath: 'z-root.ts', oldPath: 'original.ts', newPath: 'other.ts' },
   ];
   const instance = await service.runtime.run(
     join(skill, 'assets/panels/diff-review/panel.tsx'),
@@ -76,6 +77,21 @@ try {
   const directory = frame.locator('[data-tree-item="directory:lib/workflow/prompts"]');
   assert.equal(await directory.getAttribute('title'), 'lib/workflow/prompts · 2');
   const search = frame.getByRole('textbox', { name: '搜索文件', exact: true });
+  const fileToolbar = frame.getByRole('toolbar', { name: '文件操作', exact: true });
+  const paths = frame.locator('[data-diff-source-headers]');
+  const viewport = frame.locator('[data-diff-viewport]');
+  const toolbarBox = await fileToolbar.boundingBox();
+  assert.equal(
+    toolbarBox.y + toolbarBox.height,
+    (await paths.boundingBox()).y,
+    'The toolbar dividers align across both panes.',
+  );
+  const searchRowBox = await search.locator('..').boundingBox();
+  assert.equal(
+    searchRowBox.y + searchRowBox.height,
+    (await viewport.boundingBox()).y,
+    'The file search and diff path dividers align.',
+  );
   await search.fill('PROPOSED.TS');
   assert.equal(await button('worker.ts').isVisible(), true);
   assert.equal(await button('added.ts').count(), 0);
@@ -123,16 +139,31 @@ try {
   await annotations.save();
   assert.equal(await annotations.count(), 2);
 
-  await writeFile(join(root, 'proposed.ts'), 'export const value = 1;\n');
   await button('worker.ts').dblclick();
-  await newLine.filter({ hasText: 'value = 1' }).waitFor();
+  await newLine.filter({ hasText: 'value = 2' }).waitFor();
+  await Promise.all([
+    writeFile(join(root, 'original.ts'), 'export const value = 3;\n'),
+    writeFile(join(root, 'proposed.ts'), 'export const value = 3;\n'),
+  ]);
+  const refresh = button('刷新');
+  assert.equal(await refresh.getAttribute('data-variant'), 'outline');
+  assert.equal(await refresh.getAttribute('data-size'), 'icon-sm');
+  await refresh.click();
+  await newLine.filter({ hasText: 'value = 3' }).waitFor();
+  await frame
+    .locator('[data-code-side="old"][data-line="1"]')
+    .filter({ hasText: 'value = 3' })
+    .waitFor();
   await frame.locator('[data-tree-item="file:0"][data-comparison-status="="]').waitFor();
-  await button('added.ts').dblclick();
-  await newLine.filter({ hasText: 'added = true' }).waitFor();
+  await frame.locator('[data-tree-item="file:3"][data-comparison-status="M"]').waitFor();
+  assert.equal(await button('worker.ts').getAttribute('aria-pressed'), 'true');
+  assert.equal(await annotations.count(), 2);
+
   await annotations.locate(1);
   await newLine.filter({ hasText: 'value = 2;' }).waitFor();
   await frame.locator('[data-tree-item="file:0"][data-comparison-status="M"]').waitFor();
-  assert.equal(await button('worker.ts').getAttribute('aria-pressed'), 'true');
+  await refresh.click();
+  await newLine.filter({ hasText: 'value = 3' }).waitFor();
   await submitAnnotations(frame);
   const first = (await service.runtime.events(instance.instanceId, 'diff-review-test', 100, 1000))
     .events;
@@ -184,6 +215,7 @@ try {
 
   // Resolve unopened files, including failures and empty additions/deletions. Hold the
   // initial scan response to prove that it cannot overwrite a newer opened comparison.
+  await writeFile(join(root, 'original.ts'), 'export const value = 1;\n');
   await writeFile(join(root, 'changed.ts'), 'export const value = 3;\n');
   await writeFile(join(root, 'empty.ts'), '');
   const statusFiles = [
@@ -290,6 +322,7 @@ try {
       unopenedStatuses: true,
       isolatedReadFailures: true,
       lateScanPreservesNewerStatus: true,
+      manualRefresh: true,
       largeSnapshotSubmission: true,
     }),
   );

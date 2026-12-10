@@ -196,6 +196,7 @@ const en = {
   New: 'New',
   'No newline at end of file': 'No newline at end of file',
   'Preparing file diff…': 'Preparing file diff…',
+  'Lines added {added}, lines removed {removed}': 'Lines added {added}, lines removed {removed}',
   Old: 'Old',
   '{current} / {total}': '{current} / {total}',
   'Difference navigation': 'Difference navigation',

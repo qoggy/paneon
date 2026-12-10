@@ -582,7 +582,7 @@ function Review() {
     .map((ref) => ref.name);
   const fileList = (
     <aside
-      className="flex max-h-64 min-h-0 min-w-0 flex-col md:max-h-none"
+      className={`flex max-h-64 min-h-0 min-w-0 flex-col md:max-h-none ${fileDiff ? 'md:pt-px' : ''}`}
       aria-label={t('改动文件')}
     >
       <div className="flex min-h-0 flex-1 flex-col" aria-busy={pending}>

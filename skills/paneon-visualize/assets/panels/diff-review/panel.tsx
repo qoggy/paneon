@@ -13,6 +13,8 @@ import {
 import { readFile } from 'node:fs/promises';
 import type { AnnotationValue, ElementAnnotationRef } from '@qoggy/paneon/sdk';
 import type { DiffViewHandle, DiffViewMode, DiffViewProps } from '@qoggy/paneon/ui';
+import { RefreshCw } from '../../shared/icons';
+import { useLocale } from '../../shared/i18n';
 import { useSubmission } from '../../shared/submission';
 import { FileReviewSplit } from '../../shared/file-review-split';
 import { testFilePresentation } from '../../shared/test-file-presentation';
@@ -228,7 +230,6 @@ function ToolbarButton({
           <Button
             size="icon-sm"
             variant={pressed ? 'secondary' : 'ghost'}
-            className="size-7"
             aria-label={label}
             aria-pressed={pressed}
             disabled={disabled}
@@ -245,12 +246,13 @@ function ToolbarButton({
 
 function DiffReviewPanel() {
   const value = usePanelInput<z.infer<typeof diffReviewParamsSchema>>();
-  const { language } = useUI();
+  const { language, t } = useLocale();
   const copy =
     language === 'zh-CN'
       ? {
           title: '文件差异审阅',
           help: '单击选择，双击或按 Enter 查看文件差异。',
+          refreshing: '正在刷新…',
           search: '搜索文件',
           actions: '文件操作',
           viewDiff: '查看文件差异',
@@ -274,6 +276,7 @@ function DiffReviewPanel() {
       : {
           title: 'Diff review',
           help: 'Click to select. Double-click or press Enter to compare the files.',
+          refreshing: 'Refreshing…',
           search: 'Search files',
           actions: 'File actions',
           viewDiff: 'View file diff',
@@ -317,6 +320,7 @@ function DiffReviewPanel() {
   const diffMode = { defaultMode: mode, onModeChange: setMode };
   const [statuses, setStatuses] = useState<Record<string, ComparisonStatus>>({});
   const statusQuery = useQuery(readComparisonStatuses, value.files);
+  const [refreshCount, setRefreshCount] = useState(0);
   const comparisonStates: Record<string, { status: ComparisonStatus; error?: string }> =
     Object.fromEntries(
       value.files.map((comparison, index) => {
@@ -354,6 +358,13 @@ function DiffReviewPanel() {
     locating.current++;
     setPreserved(null);
     setOpened(comparison);
+  }
+  function refreshComparisons() {
+    locating.current++;
+    setPreserved(null);
+    setStatuses({});
+    setRefreshCount((count) => count + 1);
+    void statusQuery.refetch();
   }
   const submission = useSubmission<AnnotationValue<DiffRef | ElementAnnotationRef>>(
     async (feedback) => {
@@ -414,16 +425,42 @@ function DiffReviewPanel() {
   const hasBranches = roots.some((node) => node.nodes !== undefined);
   return (
     <Page className="mx-0 flex h-screen min-h-0 max-w-none flex-col gap-4 space-y-0 p-4 md:p-4">
-      <h1 className="text-lg font-semibold">{value.title ?? copy.title}</h1>
+      <header className="flex shrink-0 items-center justify-between gap-4">
+        <h1 className="min-w-0 text-lg font-semibold">{value.title ?? copy.title}</h1>
+        <div className="flex shrink-0 items-center gap-2">
+          {refreshCount > 0 && statusQuery.loading && (
+            <span role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Spinner aria-hidden="true" />
+              {copy.refreshing}
+            </span>
+          )}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label={t('Refresh')}
+                  disabled={statusQuery.loading}
+                  onClick={refreshComparisons}
+                >
+                  <RefreshCw aria-hidden="true" />
+                </Button>
+              }
+            />
+            <TooltipContent>{t('Refresh')}</TooltipContent>
+          </Tooltip>
+        </div>
+      </header>
       <p className="text-sm text-muted-foreground">{copy.help}</p>
       <FileReviewSplit
         separatorLabel={copy.resize}
         sidebar={
-          <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:pt-px">
             <div
               role="toolbar"
               aria-label={copy.actions}
-              className="flex shrink-0 items-center gap-0.5 border-b px-1 py-0.5 text-muted-foreground"
+              className="flex shrink-0 items-center gap-0.5 border-b px-1 py-1 text-muted-foreground"
             >
               <ToolbarButton
                 label={copy.viewDiff}
@@ -459,9 +496,9 @@ function DiffReviewPanel() {
                 <ChevronsDownUp className="size-4" aria-hidden="true" />
               </ToolbarButton>
             </div>
-            <div className="shrink-0 border-b p-0">
+            <div className="shrink-0 border-b">
               <Input
-                className="h-8 rounded-none border-0 px-2 shadow-none focus-visible:ring-inset"
+                className="h-7 rounded-none border-0 px-2 shadow-none focus-visible:ring-inset"
                 aria-label={copy.search}
                 placeholder={copy.search}
                 value={search}
@@ -575,9 +612,9 @@ function DiffReviewPanel() {
               diffMode={diffMode}
             />
           ) : opened ? (
-            // A fresh query/view per manifest entry keeps late responses off another file.
+            // Reopening a different pair or refreshing starts a new read of both sides.
             <ComparisonView
-              key={value.files.indexOf(opened)}
+              key={`${value.files.indexOf(opened)}:${refreshCount}`}
               comparison={opened}
               onStatus={recordStatus}
               onRead={recordSnapshot}

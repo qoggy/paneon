@@ -192,6 +192,7 @@ const zh: Record<keyof typeof en, string> = {
   New: '新',
   'No newline at end of file': '文件末尾无换行',
   'Preparing file diff…': '正在准备文件差异…',
+  'Lines added {added}, lines removed {removed}': '新增 {added} 行，删除 {removed} 行',
   Old: '旧',
   '{current} / {total}': '{current} / {total}',
   'Difference navigation': '差异导航',

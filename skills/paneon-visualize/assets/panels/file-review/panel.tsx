@@ -39,7 +39,7 @@ import {
   useUI,
 } from '@qoggy/paneon/ui';
 import type { TreeHandle } from '@qoggy/paneon/ui';
-import { ArrowUpRight, CodeXml, Eye } from '../../shared/icons';
+import { ArrowUpRight, CodeXml, Eye, RefreshCw } from '../../shared/icons';
 import { ChevronsDownUp, ChevronsUpDown, FolderTree, TreeIcon } from '../diff-review/icons';
 import { FileReviewSplit } from '../../shared/file-review-split';
 import { testFilePresentation } from '../../shared/test-file-presentation';
@@ -60,10 +60,9 @@ import type { SymbolicLink } from './directory.ts';
 import { fileReviewParamsSchema, snapshotKey } from './schema';
 import type { FileRef, FileReviewParams, Snapshot } from './schema';
 
+type ReadyFile = { status: 'ready'; snapshot: Snapshot; label: string };
 type ReadState =
-  | { status: 'loading' }
-  | { status: 'error'; code?: string; message: string }
-  | { status: 'ready'; snapshot: Snapshot };
+  { status: 'loading' } | { status: 'error'; code?: string; message: string } | ReadyFile;
 type MarkdownView = 'rendered' | 'source';
 
 function horizontalViewport(viewport: HTMLElement) {
@@ -199,14 +198,16 @@ function FileReviewPanel() {
         };
   const paths = useQuery(resolvePaths, value);
   const files = paths.data?.files ?? value.files ?? [];
+  const explicitCount = value.files?.length ?? 0;
+  const [manifest, setManifest] = useState(paths.data);
+  const [refreshRequested, setRefreshRequested] = useState(false);
   const directoryRoots = useMemo(
     () => fileTree(paths.data?.paths ?? [], true, paths.data?.directories ?? [], paths.data?.links),
     [paths.data],
   );
   const initialExpanded = useMemo(
-    () =>
-      initialExpandedKeys(directoryRoots, paths.data?.directories ?? [], value.files?.length ?? 0),
-    [directoryRoots, paths.data, value.files],
+    () => initialExpandedKeys(directoryRoots, paths.data?.directories ?? [], explicitCount),
+    [directoryRoots, paths.data, explicitCount],
   );
   const [grouped, setGrouped] = useState(true);
   const roots = useMemo(
@@ -216,51 +217,80 @@ function FileReviewPanel() {
   const [expanded, setExpanded] = useState<readonly string[]>();
   const [search, setSearch] = useState('');
   const [opened, setOpened] = useState(0);
+  const [retained, setRetained] = useState<ReadyFile>();
+  const currentIndex = ({ snapshot, label }: ReadyFile) =>
+    snapshot.fileIndex < explicitCount ? snapshot.fileIndex : files.indexOf(label);
+  const selectedIndex = retained ? currentIndex(retained) : opened;
   const linksByPath = useMemo(
     () => new Map(paths.data?.links.map((link) => [link.path, link]) ?? []),
     [paths.data],
   );
-  const openedLink = linksByPath.get(paths.data?.paths[opened] ?? '');
+  const openedLink = linksByPath.get(paths.data?.paths[selectedIndex] ?? '');
   const linkForNode = (node: FileNode) =>
     node.link ?? linksByPath.get(paths.data?.paths[node.fileIndex ?? -1] ?? '');
   const linkHint = (link: SymbolicLink) => `${link.target}${link.cycle ? copy.cycle : ''}`;
-  const [markdownViews, setMarkdownViews] = useState<Record<number, MarkdownView>>({});
-  const view = markdownViews[opened] ?? 'rendered';
+  const viewKeyFor = (index: number, label: string | undefined) =>
+    index < explicitCount ? `explicit:${index}` : `directory:${label}`;
+  const [markdownViews, setMarkdownViews] = useState<Record<string, MarkdownView>>({});
+  const viewKey = retained
+    ? viewKeyFor(retained.snapshot.fileIndex, retained.label)
+    : viewKeyFor(opened, files[opened]);
+  const view = markdownViews[viewKey] ?? 'rendered';
   const viewport = useRef<HTMLDivElement>(null);
   const scrollPositions = useRef(new Map<string, { top: number; left: number }>());
-  const [entries, setEntries] = useState<Map<number, ReadState>>(() => new Map());
-  const snapshots = useRef(new Map<string, Snapshot>());
+  const [reads, setReads] = useState(() => ({
+    generation: 0,
+    entries: new Map<number, ReadState>(),
+  }));
+  const snapshots = useRef(new Map<string, ReadyFile>());
   const tree = useRef<TreeHandle>(null);
   const mounted = useRef<string | null>(null);
   const pendingLocation = useRef<{ key: string; resolve: () => void } | null>(null);
   const [locked, setLocked] = useState(false);
 
+  if (paths.data !== manifest) {
+    setManifest(paths.data);
+    if (refreshRequested) {
+      // Explicit slots are fixed by the input. Directory entries can shift after a rescan.
+      if (opened >= explicitCount && manifest)
+        setOpened(Math.max(0, files.indexOf(manifest.files[opened])));
+      setReads({ generation: reads.generation + 1, entries: new Map() });
+    }
+  }
+
+  const { entries, generation } = reads;
+  const label = files[opened];
   useEffect(() => {
-    if (entries.has(opened) || files[opened] === undefined) return;
+    if (entries.has(opened) || label === undefined) return;
     const fileIndex = opened;
-    setEntries((previous) => new Map(previous).set(fileIndex, { status: 'loading' }));
-    void readFile({ path: files[fileIndex], fileIndex })
+    const store = (entry: ReadState) =>
+      setReads((previous) =>
+        previous.generation === generation
+          ? { generation, entries: new Map(previous.entries).set(fileIndex, entry) }
+          : previous,
+      );
+    store({ status: 'loading' });
+    void readFile({ path: label, fileIndex })
       .then((result) => {
         if (!result.ok) {
-          setEntries((previous) =>
-            new Map(previous).set(fileIndex, { status: 'error', ...result.error }),
-          );
+          store({ status: 'error', ...result.error });
           return;
         }
         const { snapshot } = result;
-        snapshots.current.set(snapshotKey(snapshot), snapshot);
-        setEntries((previous) => new Map(previous).set(fileIndex, { status: 'ready', snapshot }));
+        const entry: ReadyFile = { status: 'ready', snapshot, label };
+        snapshots.current.set(snapshotKey(snapshot), entry);
+        store(entry);
       })
       .catch((error: unknown) => {
-        console.error('Could not read review file.', files[fileIndex], error);
-        setEntries((previous) =>
-          new Map(previous).set(fileIndex, {
-            status: 'error',
-            message: error instanceof Error ? error.message : String(error),
-          }),
-        );
+        console.error('Could not read review file.', label, error);
+        store({ status: 'error', message: error instanceof Error ? error.message : String(error) });
       });
-  }, [opened, entries, files]);
+  }, [opened, entries, label, generation]);
+
+  const openFile = (index: number) => {
+    setRetained(undefined);
+    setOpened(index);
+  };
 
   const previewReady = useCallback((snapshot: Snapshot, view: MarkdownView) => {
     const key = `${snapshotKey(snapshot)}:${view}`;
@@ -281,9 +311,9 @@ function FileReviewPanel() {
         for (const target of annotation.targets) {
           if (isElementAnnotationRef(target.ref)) continue;
           const key = snapshotKey(target.ref);
-          const snapshot = snapshots.current.get(key);
-          if (!snapshot) throw new Error('Missing original file snapshot. Draft retained.');
-          sources.set(key, snapshot);
+          const entry = snapshots.current.get(key);
+          if (!entry) throw new Error('Missing original file snapshot. Draft retained.');
+          sources.set(key, entry.snapshot);
         }
       const evidence = { files: [...sources.values()] };
       const validated = await validateFeedback({ params: value, feedback, evidence });
@@ -305,31 +335,35 @@ function FileReviewPanel() {
     adapter: {
       async locate(target) {
         const key = snapshotKey(target.ref);
-        const snapshot = snapshots.current.get(key);
-        if (!snapshot) throw new Error('Missing original file snapshot. Draft retained.');
+        const entry = snapshots.current.get(key);
+        if (!entry) throw new Error('Missing original file snapshot. Draft retained.');
+        const { snapshot, label } = entry;
+        const index = currentIndex(entry);
+        const current = entries.get(index);
+        const showRetained = current?.status !== 'ready' || snapshotKey(current.snapshot) !== key;
+        const fileViewKey = viewKeyFor(snapshot.fileIndex, label);
         setSearch('');
         setExpanded((previous) => [
           ...new Set([
             ...(previous ?? initialExpanded),
-            ...(ancestorKeys(directoryRoots, snapshot.fileIndex) ?? []),
+            ...(ancestorKeys(directoryRoots, index) ?? []),
           ]),
         ]);
         const reveal = async (nextView: MarkdownView) => {
-          const viewKey = `${key}:${nextView}`;
-          if (mounted.current === viewKey) return;
+          if (index >= 0) setOpened(index);
+          setRetained(showRetained ? entry : undefined);
+          const previewKey = `${key}:${nextView}`;
+          if (mounted.current === previewKey) return;
           // Settle a superseded request; the common session owns cancellation of its selection.
           pendingLocation.current?.resolve();
           const ready = new Promise<void>((resolve) => {
-            pendingLocation.current = { key: viewKey, resolve };
+            pendingLocation.current = { key: previewKey, resolve };
           });
-          setMarkdownViews((previous) => ({ ...previous, [snapshot.fileIndex]: nextView }));
-          setOpened(snapshot.fileIndex);
+          setMarkdownViews((previous) => ({ ...previous, [fileViewKey]: nextView }));
           await ready;
         };
         const nextView =
-          target.type === 'mermaid'
-            ? 'rendered'
-            : (markdownViews[snapshot.fileIndex] ?? 'rendered');
+          target.type === 'mermaid' ? 'rendered' : (markdownViews[fileViewKey] ?? 'rendered');
         await reveal(nextView);
         if (
           isMarkdown(snapshot.path) &&
@@ -352,7 +386,9 @@ function FileReviewPanel() {
       !!paths.data?.paths[index].toLowerCase().includes(needle)
     );
   };
-  const state = entries.get(opened);
+  const state = retained ?? entries.get(opened);
+  const previewLabel = retained?.label ?? label;
+  const hasPreview = previewLabel !== undefined;
   // Parent refs are attached after Preview's layout effect; restore before locate resumes.
   useLayoutEffect(() => {
     if (state?.status === 'ready' && viewport.current) {
@@ -364,11 +400,11 @@ function FileReviewPanel() {
   const count = (node: Parameters<typeof visibleFileCount>[0]) =>
     visibleFileCount(node, (index) => matches(index, search));
   const hasBranches = roots.some((node) => node.nodes !== undefined);
-  const content = files.length ? (
+  const content = hasPreview ? (
     <Tabs
       value={view}
       onValueChange={(nextView) =>
-        setMarkdownViews((previous) => ({ ...previous, [opened]: nextView as MarkdownView }))
+        setMarkdownViews((previous) => ({ ...previous, [viewKey]: nextView as MarkdownView }))
       }
       className="min-h-0 min-w-0 flex-1 gap-0 overflow-hidden rounded-md border-x border-b"
       aria-label={copy.preview}
@@ -376,17 +412,21 @@ function FileReviewPanel() {
       <div className="flex h-[33px] shrink-0 items-center justify-between gap-4 border-y px-4 text-sm font-medium">
         <div
           className="min-w-0 truncate"
-          title={openedLink ? undefined : files[opened]}
+          title={openedLink ? undefined : previewLabel}
           data-file-review-path=""
         >
           {state?.status === 'ready' ? (
             <AnnotationText
-              target={{ fileIndex: opened, snapshotId: state.snapshot.snapshotId, part: 'path' }}
+              target={{
+                fileIndex: state.snapshot.fileIndex,
+                snapshotId: state.snapshot.snapshotId,
+                part: 'path',
+              }}
             >
-              {files[opened]}
+              {previewLabel}
             </AnnotationText>
           ) : (
-            files[opened]
+            previewLabel
           )}
         </div>
         {openedLink && (
@@ -419,6 +459,17 @@ function FileReviewPanel() {
           </TabsList>
         )}
       </div>
+      {retained && (
+        <div
+          role="note"
+          className="flex shrink-0 items-center justify-between gap-2 border-b bg-muted/40 px-4 py-1 text-xs"
+        >
+          <span>{t('Viewing retained snapshot')}</span>
+          <Button size="sm" variant="outline" onClick={() => setRetained(undefined)}>
+            {t('Return to current view')}
+          </Button>
+        </div>
+      )}
       <TabsContent
         key={view}
         value={view}
@@ -504,7 +555,7 @@ function FileReviewPanel() {
         </ToolbarButton>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        {paths.loading && (
+        {paths.loading && !paths.data && (
           <p
             role="status"
             className="flex items-center justify-center gap-2 px-3 py-8 text-sm text-muted-foreground"
@@ -516,19 +567,19 @@ function FileReviewPanel() {
         <Tree
           ref={tree}
           items={roots}
-          loading={paths.loading}
+          loading={paths.loading && !paths.data}
           getItemId={(node) => node.key}
           getItemLabel={(node) => node.name}
           getItemChildren={(node) => node.nodes}
           isItemSelectable={(node) => node.fileIndex !== undefined}
-          selectedId={`file:${opened}`}
+          selectedId={selectedIndex < 0 ? null : `file:${selectedIndex}`}
           onSelectionChange={(key) => {
-            if (key) setOpened(Number(key.slice(5)));
+            if (key) openFile(Number(key.slice(5)));
           }}
           expandedIds={expanded ?? initialExpanded}
           onExpandedChange={setExpanded}
           onAction={(node) => {
-            if (node.fileIndex !== undefined) setOpened(node.fileIndex);
+            if (node.fileIndex !== undefined) openFile(node.fileIndex);
           }}
           searchTerm={search}
           isItemMatchingSearch={(node, term) =>
@@ -621,7 +672,37 @@ function FileReviewPanel() {
   );
   return (
     <Page className="mx-0 flex h-screen min-h-0 max-w-none flex-col gap-4 space-y-0 p-4 md:p-4">
-      <h1 className="text-lg font-semibold">{value.title ?? copy.title}</h1>
+      <header className="flex shrink-0 items-center justify-between gap-4">
+        <h1 className="min-w-0 text-lg font-semibold">{value.title ?? copy.title}</h1>
+        <div className="flex shrink-0 items-center gap-2">
+          {refreshRequested && paths.loading && (paths.data || files.length === 1) && (
+            <span role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Spinner aria-hidden="true" />
+              {copy.scanning}
+            </span>
+          )}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label={t('Refresh')}
+                  disabled={paths.loading}
+                  onClick={() => {
+                    setRefreshRequested(true);
+                    setRetained(undefined);
+                    void paths.refetch();
+                  }}
+                >
+                  <RefreshCw aria-hidden="true" />
+                </Button>
+              }
+            />
+            <TooltipContent>{t('Refresh')}</TooltipContent>
+          </Tooltip>
+        </div>
+      </header>
       {paths.error && <p role="alert">{paths.error.message}</p>}
       {!!paths.data?.issues.length && (
         <Alert>

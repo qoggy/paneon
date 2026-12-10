@@ -32,6 +32,7 @@ function Panel() {
     </Tabs>
     {[0, 1, 2].map(value => <Button key={value} onClick={() => setCount(value)}>{value} headings</Button>)}
     {([undefined, 'auto', 'popover', 'off'] as const).map(value => <Button key={value ?? 'default'} onClick={() => setOutline(value)}>Outline {value ?? 'default'}</Button>)}
+    <Markdown className="layout-lists">{'- Entry\\n  - Nested entry\\n- [x] Completed task\\n\\n1. Numbered entry'}</Markdown>
   </Page>;
 }
 export default definePanel({ id: 'markdown-layout', requires: { paneon: '${PACKAGE_VERSION}' }, input: z.object({}), render: Panel });
@@ -75,6 +76,13 @@ export default definePanel({ id: 'markdown-layout', requires: { paneon: '${PACKA
         root.getBoundingClientRect().bottom,
     );
     assert.equal(gap, 32, `${theme}: Markdown must preserve Page's 32px spacing.`);
+    assert.deepEqual(
+      await frame
+        .locator('.layout-lists li')
+        .evaluateAll((items) => items.map((item) => getComputedStyle(item).listStyleType)),
+      ['disc', 'circle', 'none', 'decimal'],
+      `${theme}: Markdown must preserve bullet, task and numbered list markers.`,
+    );
     // Switch modes on the same annotated Markdown, including restoring the omitted default.
     for (const outline of ['default', 'auto', 'popover', 'off', 'default']) {
       await frame.getByRole('button', { name: `Outline ${outline}`, exact: true }).click();

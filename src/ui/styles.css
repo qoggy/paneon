@@ -150,6 +150,11 @@
   }
 }
 
+/* Restore native bullet styles, including nesting, after Tailwind's list reset. */
+.markdown-body ul {
+  list-style-type: revert;
+}
+
 /* Keep Markdown flow spacing while letting the bundled shadcn layers style code. */
 .markdown-body [data-slot='markdown-code-block'] {
   margin-bottom: 1rem;

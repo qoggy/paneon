@@ -63,7 +63,7 @@ try {
   assert.equal(await frame.locator('[data-file-directory]').count(), 0);
   assert.equal(await files.first().locator('[data-file-parent]').textContent(), 'src/nested');
   assert.equal(await frame.locator('[data-git-diff-scroll]').count(), 0);
-  async function checkFileActivation() {
+  async function checkFileActivation(expectAlignedToolbar) {
     const target = files.last();
     const id = await target.getAttribute('data-file-id');
     const before = calls.length;
@@ -73,7 +73,16 @@ try {
     assert.equal(calls.length, before, 'Single-click only selects and does not read Git');
     assert.equal(await frame.locator('[data-git-diff-scroll]').count(), 0);
     await target.dblclick();
-    await frame.locator('[data-diff-source]').waitFor();
+    const paths = frame.locator('[data-diff-source-headers]');
+    await paths.waitFor();
+    if (expectAlignedToolbar) {
+      const toolbarBox = await toolbar.boundingBox();
+      assert.equal(
+        toolbarBox.y + toolbarBox.height,
+        (await paths.boundingBox()).y,
+        'The toolbar dividers align in the split view.',
+      );
+    }
     assert.equal(await target.getAttribute('aria-pressed'), 'true');
     const openedSource = await frame.locator('[data-diff-source]').getAttribute('data-diff-source');
     await files.first().click();
@@ -94,7 +103,7 @@ try {
     assert.equal(await target.getAttribute('data-file-id'), id);
     await button('收起文件差异').click();
   }
-  await checkFileActivation();
+  await checkFileActivation(true);
   // Restore no selection to exercise the toolbar's first-file fallback.
   await page.goto(f.url(changes));
   await waitForFiles(3);
@@ -203,7 +212,7 @@ try {
     await waitForFiles(3);
     assert.equal(await groupToggle.getAttribute('aria-pressed'), 'true');
     assert.equal(await frame.locator('[data-git-diff-scroll]').count(), 0);
-    await checkFileActivation();
+    await checkFileActivation(initialView.type === 'compare');
     await page.goto(f.url(panel));
     await waitForFiles(3);
     await collapse.click();

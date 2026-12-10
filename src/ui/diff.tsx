@@ -140,7 +140,7 @@ function StringDiffView<TRef>({
     }),
     [oldKey, newKey],
   );
-  const { t, message } = useUI();
+  const { t, message, language } = useUI();
   const model = useMemo(
     () => supplied ?? createDiffModel(oldText, newText),
     [supplied, oldText, newText],
@@ -150,12 +150,20 @@ function StringDiffView<TRef>({
   const highlightingReady =
     (oldHighlight.language === 'text' || !!oldHighlight.tokens) &&
     (newHighlight.language === 'text' || !!newHighlight.tokens);
-  const { rows, changes, automaticMode } = useMemo(() => {
+  const { rows, changes, automaticMode, added, removed } = useMemo(() => {
     const rows = diffViewRows(model.rows);
     const rawChanges = diffChanges(model.rows);
+    let added = 0;
+    let removed = 0;
+    for (const { kind } of model.rows) {
+      if (kind === 'add') added++;
+      else if (kind === 'delete') removed++;
+    }
     return {
       rows,
       changes: rows === model.rows ? rawChanges : diffChanges(rows),
+      added,
+      removed,
       automaticMode:
         rawChanges.length === 0 || rawChanges.some(({ old, new: next }) => old && next)
           ? 'side-by-side'
@@ -528,9 +536,22 @@ function StringDiffView<TRef>({
       <div
         id={headerId}
         data-diff-header=""
-        className={`${layout === 'bounded' ? 'shrink-0' : 'sticky top-0'} z-10 border-b bg-background`}
+        className={`${layout === 'bounded' ? 'shrink-0' : 'sticky top-0'} z-10 bg-background`}
       >
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 px-1 py-1">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 border-b px-1 py-1">
+          {(added > 0 || removed > 0) && (
+            <div className="mr-auto flex items-center gap-2 px-2 text-xs font-medium tabular-nums">
+              <span className="sr-only">
+                {t('Lines added {added}, lines removed {removed}', { added, removed })}
+              </span>
+              <span aria-hidden="true" className="text-green-700 dark:text-green-400">
+                +{added.toLocaleString(language)}
+              </span>
+              <span aria-hidden="true" className="text-muted-foreground">
+                −{removed.toLocaleString(language)}
+              </span>
+            </div>
+          )}
           <DiffToolbar
             mode={mode}
             unified={unified}
@@ -587,7 +608,7 @@ function StringDiffView<TRef>({
         {[oldPath, newPath, oldRevision, newRevision].some((value) => !!value) && (
           <div
             data-diff-source-headers=""
-            className="grid min-w-0 border-t bg-muted/30 text-xs"
+            className="grid min-w-0 border-b bg-muted/30 text-xs"
             style={{
               gridTemplateColumns: columns,
             }}
@@ -596,7 +617,7 @@ function StringDiffView<TRef>({
               <div
                 key={side}
                 data-diff-source-header={side}
-                className={`flex min-w-0 items-center gap-2 px-3 py-1.5 ${sides.length === 2 ? 'first:border-r' : ''}`}
+                className={`flex h-7 min-w-0 items-center gap-2 px-3 ${sides.length === 2 ? 'first:border-r' : ''}`}
                 title={[
                   side === 'old' ? oldRevision : newRevision,
                   side === 'old' ? oldPath : newPath,

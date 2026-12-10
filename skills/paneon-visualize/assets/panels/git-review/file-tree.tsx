@@ -280,11 +280,13 @@ export function ChangedFileTree({
     );
   }
 
+  const history = viewType === 'history';
+  const toolbarButtonClass = history ? 'size-7' : undefined;
   return (
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden" data-file-tree="">
       {snapshots.length > 0 && (
         <div
-          className="flex shrink-0 items-center gap-0.5 border-b px-1 py-0.5 text-muted-foreground"
+          className={`flex shrink-0 items-center gap-0.5 border-b px-1 text-muted-foreground ${history ? 'py-0.5' : 'py-1'}`}
           role="toolbar"
           aria-label={t('文件操作')}
         >
@@ -294,7 +296,7 @@ export function ChangedFileTree({
                 <Button
                   size="icon-sm"
                   variant="ghost"
-                  className="size-7"
+                  className={toolbarButtonClass}
                   aria-label={t('查看文件差异')}
                   disabled={!diffFile}
                   onClick={() => {
@@ -315,7 +317,7 @@ export function ChangedFileTree({
                 <Button
                   size="icon-sm"
                   variant={byDirectory ? 'secondary' : 'ghost'}
-                  className="size-7"
+                  className={toolbarButtonClass}
                   aria-label={t('按目录分组')}
                   aria-pressed={byDirectory}
                   onClick={() => {
@@ -337,7 +339,7 @@ export function ChangedFileTree({
                 <Button
                   size="icon-sm"
                   variant="ghost"
-                  className="size-7"
+                  className={toolbarButtonClass}
                   aria-label={t('全部展开')}
                   disabled={!foldKeys.length}
                   onClick={() => {
@@ -357,7 +359,7 @@ export function ChangedFileTree({
                 <Button
                   size="icon-sm"
                   variant="ghost"
-                  className="size-7"
+                  className={toolbarButtonClass}
                   aria-label={t('全部折叠')}
                   disabled={!foldKeys.length || !!filter}
                   onClick={() => {
