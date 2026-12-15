@@ -262,7 +262,32 @@ try {
         });
       }
     }
-    await frame.locator('[data-diff-block-action="0"]').click();
+    if (kind === 'replace') await selectDiffLayout(frame, '单列对比');
+    const blockAction = frame.locator('[data-diff-block-action="0"]');
+    await blockAction.waitFor();
+    const actionBox = await blockAction.boundingBox();
+    assert.ok(actionBox);
+    for (const [side] of sides) {
+      const marker = frame.locator(`[data-diff-gutter="${side}"] > [aria-hidden="true"]`);
+      assert.equal(await marker.textContent(), side === 'old' ? '−' : '+');
+      const markerBox = await marker.boundingBox();
+      assert.ok(
+        markerBox && markerBox.x + markerBox.width <= actionBox.x,
+        `${kind}: the block annotation button must sit to the right of the ${side} change marker`,
+      );
+    }
+    const labels = frame.locator('[data-diff-gutter]').first().locator(':scope > span');
+    const [numberBox, markerBox] = await Promise.all([
+      labels.nth(0).boundingBox(),
+      labels.nth(1).boundingBox(),
+    ]);
+    const actionCenter = actionBox.y + actionBox.height / 2;
+    assert.deepEqual(
+      [numberBox, markerBox].map((box) => box && box.y + box.height / 2),
+      [actionCenter, actionCenter],
+      `${kind}: the button must share the vertical center of the first changed line's number and marker`,
+    );
+    await blockAction.click();
     await frame.getByLabel('批注内容', { exact: true }).fill(kind);
     await button('保存').click();
     expected.push({

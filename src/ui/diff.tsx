@@ -235,6 +235,8 @@ function StringDiffView<TRef>({
         ? ['old']
         : ['old', 'new'];
   const sideBySide = !unified && sides.length === 2;
+  // Single-column block buttons overlay the right edge of the gutter.
+  const reserveBlockActionSpace = !sideBySide && blocks.length > 0;
   const columns = sideBySide ? 'var(--diff-columns, 50% 50%)' : 'minmax(0,1fr)';
   const presentation = useCallback<
     NonNullable<AnnotationTextRegistration<TRef | ElementAnnotationRef>['presentation']>
@@ -411,7 +413,7 @@ function StringDiffView<TRef>({
                   }
                 : undefined
             }
-            className={`sticky z-[1] flex shrink-0 items-start bg-background/95 text-muted-foreground select-none ${side === 'old' && !unified ? 'right-0 order-2 border-l' : 'left-0 border-r'}`}
+            className={`sticky z-[1] flex shrink-0 items-start bg-background/95 text-muted-foreground select-none ${side === 'old' && !unified ? 'right-0 order-2 border-l' : 'left-0 border-r'} ${reserveBlockActionSpace ? 'pr-5 *:leading-6' : ''}`}
             data-diff-gutter={side}
             style={
               changed
@@ -448,7 +450,7 @@ function StringDiffView<TRef>({
         </div>
         {!ending && (changed || model.rows.at(-1)?.kind === 'context') && (
           <div
-            className={`pl-16 text-xs text-muted-foreground select-none ${wrap ? 'min-h-5 wrap-break-word' : 'h-5'}`}
+            className={`${reserveBlockActionSpace ? 'pl-21' : 'pl-16'} text-xs text-muted-foreground select-none ${wrap ? 'min-h-5 wrap-break-word' : 'h-5'}`}
           >
             {`\\ ${t('No newline at end of file')}`}
           </div>
