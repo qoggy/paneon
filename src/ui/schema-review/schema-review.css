@@ -1,0 +1,542 @@
+.schema-review-workspace {
+  --schema-review-wire: #74899d;
+  --schema-review-grid-dot: #d5dde5;
+  --schema-review-canvas: #f8fafc;
+  --schema-review-modified: #b6480d;
+  --schema-review-change: #21634f;
+  --schema-review-removed: #b42318;
+  color: var(--foreground);
+  font-size: 14px;
+}
+
+.dark .schema-review-workspace,
+.schema-review-workspace.dark {
+  --schema-review-wire: #8d9fb1;
+  --schema-review-grid-dot: #374352;
+  --schema-review-canvas: #1b2129;
+  --schema-review-modified: #ffad72;
+  --schema-review-change: #9fdcc3;
+  --schema-review-removed: #fda29b;
+}
+
+.schema-review-workspace :is(h1, h2, h3, p) {
+  margin: 0;
+}
+
+.schema-review-workspace :is(h1, h2) {
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.schema-review-workspace h2 {
+  font-size: 19px;
+  line-height: 1.3;
+}
+
+.schema-review-workspace h3 {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.schema-review-workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.schema-review-review-panes:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.schema-review-workspace-single .schema-review-inspector {
+  width: min(100%, 64rem);
+  margin-inline: auto;
+}
+
+.schema-review-overview + .schema-review-inspector {
+  border-top: 1px solid var(--border);
+}
+
+.schema-review-overview {
+  min-width: 0;
+  padding: 24px clamp(16px, 2.5vw, 36px);
+}
+
+.schema-review-inspector {
+  min-width: 0;
+  padding: 24px clamp(16px, 2.3vw, 33px) 60px;
+}
+
+.schema-review-workspace[data-large-diagram]
+  [data-slot='resizable-panel']
+  .schema-review-inspector {
+  position: sticky;
+  top: 0;
+}
+
+.schema-review-inspector-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.schema-review-table-heading {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.schema-review-ddl-action {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.schema-review-meta {
+  margin-top: 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.schema-review-detail-section {
+  margin-top: 21px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.schema-review-constraint-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.schema-review-constraint-entry,
+.schema-review-constraint-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.schema-review-constraint-label {
+  font-weight: 550;
+}
+
+.schema-review-constraint-kind,
+.schema-review-constraint-fields {
+  color: var(--muted-foreground);
+}
+
+.schema-review-review-ddl {
+  min-width: 0;
+  padding: 24px clamp(16px, 2.5vw, 36px);
+}
+
+.schema-review-review-ddl-code [data-slot='code-block-content'] {
+  max-height: min(65dvh, 44rem);
+}
+
+.schema-review-review-ddl-diff {
+  display: flex;
+  flex-direction: column;
+  max-height: min(65dvh, 44rem);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.schema-review-table-purpose {
+  margin-top: -6px !important;
+  margin-bottom: 13px !important;
+}
+
+.schema-review-field-table {
+  table-layout: fixed;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+}
+
+.schema-review-column-name {
+  width: 40%;
+}
+
+.schema-review-field-table:has(.schema-review-column-description) .schema-review-column-name {
+  width: 31%;
+}
+
+.schema-review-column-description {
+  width: 26%;
+}
+
+.schema-review-field-scroll[data-scroll] {
+  max-height: min(55dvh, 36rem);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.schema-review-field-scroll[data-scroll] > [data-slot='table-container'] {
+  overflow: visible;
+}
+
+.schema-review-field-scroll[data-scroll] th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--background);
+  box-shadow: inset 0 -1px var(--border);
+}
+
+.schema-review-field-table th {
+  height: 2rem;
+}
+
+.schema-review-field-table th,
+.schema-review-field-table td {
+  vertical-align: top;
+  white-space: normal;
+}
+
+.schema-review-field-table td {
+  padding-block: 0.375rem;
+  overflow-wrap: anywhere;
+}
+
+.schema-review-comparison-frame {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.schema-review-comparison-version {
+  min-width: 0;
+}
+
+.schema-review-comparison-heading {
+  padding-bottom: 6px;
+  color: var(--muted-foreground);
+}
+
+.schema-review-graph-scroll {
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--schema-review-canvas);
+  background-image: radial-gradient(var(--schema-review-grid-dot) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.schema-review-graph-scroll:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.schema-review-graph-scroll-hint {
+  padding-bottom: 6px;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.schema-review-graph-stage {
+  position: relative;
+  margin-inline: auto;
+}
+
+.schema-review-graph-wires,
+.schema-review-graph-ports {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.schema-review-edge-stroke {
+  --schema-review-edge-color: var(--schema-review-wire);
+  fill: none;
+  stroke: var(--schema-review-edge-color);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.schema-review-graph-ports circle {
+  fill: var(--background);
+  stroke: var(--schema-review-wire);
+  stroke-width: 1.4;
+}
+
+.schema-review-graph-stage button.schema-review-graph-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 0;
+  white-space: normal;
+  overflow: hidden;
+  box-shadow: none;
+  text-align: left;
+  border-radius: 10px;
+}
+
+.schema-review-graph-card-head {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 0 0 var(--schema-review-graph-header-height);
+  padding-inline: 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--schema-review-canvas);
+  line-height: 1.25;
+}
+
+.schema-review-graph-card[data-change] .schema-review-graph-card-head {
+  background: color-mix(in srgb, var(--schema-review-canvas) 82%, var(--schema-review-delta-color));
+}
+
+.schema-review-graph-card[data-change='modified'] .schema-review-graph-card-head {
+  background: var(--schema-review-modified-surface);
+}
+
+.schema-review-graph-card-head strong,
+.schema-review-graph-card-head code,
+.schema-review-graph-fields code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schema-review-graph-card-head strong {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.schema-review-graph-card-head code {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.schema-review-graph-stage button.schema-review-graph-card[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--border), var(--foreground) 55%);
+}
+
+.schema-review-graph-fields {
+  --schema-review-field-inline-padding: 9px;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  padding: 1px var(--schema-review-field-inline-padding);
+}
+
+.schema-review-graph-fields > span {
+  display: flex;
+  align-items: center;
+  height: var(--schema-review-graph-row-height);
+  min-width: 0;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.schema-review-graph-fields > [data-relation-endpoint='true'] {
+  margin-inline: calc(-1 * var(--schema-review-field-inline-padding));
+  padding-inline: var(--schema-review-field-inline-padding);
+  background: color-mix(in srgb, var(--background) 72%, var(--schema-review-wire));
+}
+
+.schema-review-graph-fields > [data-relation-endpoint='true'] code {
+  font-weight: 700;
+}
+
+.schema-review-graph-field-role {
+  color: var(--muted-foreground);
+  flex: 0 0 auto;
+  min-width: 22px;
+}
+
+.schema-review-graph-key-bracket {
+  position: relative;
+  flex: 0 0 7px;
+  align-self: stretch;
+}
+
+.schema-review-graph-key-bracket::before {
+  position: absolute;
+  inset: 0;
+  border-left: 1.5px solid var(--schema-review-wire);
+  content: '';
+}
+
+.schema-review-graph-key-bracket[data-key-bracket='start']::before {
+  top: 50%;
+  border-top: 1.5px solid var(--schema-review-wire);
+  border-top-left-radius: 2px;
+}
+
+.schema-review-graph-key-bracket[data-key-bracket='end']::before {
+  bottom: 50%;
+  border-bottom: 1.5px solid var(--schema-review-wire);
+  border-bottom-left-radius: 2px;
+}
+
+.schema-review-edge-control:focus {
+  outline: none;
+}
+
+.schema-review-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  stroke-linecap: round;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.schema-review-edge-cardinality {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  height: 23px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--background);
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.schema-review-graph-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+
+.schema-review-graph-action {
+  margin-inline-start: auto;
+}
+
+.schema-review-graph-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.schema-review-graph-tabs {
+  min-width: 0;
+  gap: 0;
+}
+
+.schema-review-line-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 16px;
+  margin: 0;
+  padding: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  list-style: none;
+}
+
+.schema-review-line-legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.schema-review-graph-message {
+  padding: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+}
+
+.schema-review-ddl-notices {
+  padding: 10px clamp(16px, 2.5vw, 36px);
+  border-bottom: 1px solid var(--border);
+  background: var(--schema-review-canvas);
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.schema-review-ddl-notices p + p {
+  margin-top: 4px;
+}
+
+.schema-review-inline-diff {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+}
+
+.schema-review-inline-diff del,
+.schema-review-inline-diff ins {
+  text-decoration: none;
+}
+
+.schema-review-workspace [data-change='added'] {
+  --schema-review-delta-color: var(--schema-review-change);
+}
+
+.schema-review-workspace [data-change='removed'] {
+  --schema-review-delta-color: var(--schema-review-removed);
+}
+
+.schema-review-workspace [data-change='modified'] {
+  --schema-review-delta-color: var(--schema-review-modified);
+}
+
+.schema-review-change-text[data-change],
+.schema-review-field-table[data-snapshot] tr[data-change='modified'] > td,
+.schema-review-field-table tr:is([data-change='added'], [data-change='removed']) > td {
+  color: var(--schema-review-delta-color, inherit);
+}
+
+.schema-review-graph-stage .schema-review-change-text[data-change],
+.schema-review-inspector .schema-review-change-text[data-change],
+.schema-review-field-table[data-snapshot] tr[data-change='modified'] > td,
+.schema-review-field-table tr:is([data-change='added'], [data-change='removed']) > td {
+  font-weight: 700;
+}
+
+.schema-review-graph-stage .schema-review-change-text[data-change='removed'],
+.schema-review-inspector
+  :is(code, p, .schema-review-table-name).schema-review-change-text[data-change='removed'],
+.schema-review-field-table tr[data-change='removed'] > td {
+  text-decoration: line-through;
+}
+
+.schema-review-edge-stroke:is(
+  [data-change='added'],
+  [data-change='removed'],
+  [data-change='modified']
+) {
+  --schema-review-edge-color: var(--schema-review-delta-color);
+}
+
+.schema-review-edge-stroke[data-change='removed'] {
+  stroke-dasharray: 11 6;
+  stroke-linecap: butt;
+}
+
+.schema-review-edge-control[aria-pressed='true'] .schema-review-edge-stroke {
+  stroke-width: 3;
+}
+
+.schema-review-edge-stroke[data-active='true'],
+.schema-review-edge-control:is(:hover, :focus-visible) .schema-review-edge-stroke {
+  stroke: color-mix(in srgb, var(--schema-review-edge-color), var(--foreground) 35%);
+}

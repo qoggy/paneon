@@ -67,3 +67,14 @@ export { TreeRevealError } from './tree-model';
 
 export { ResizablePanelGroup, ResizablePanel, ResizableHandle } from './resizable';
 export type { ResizablePanelGroupHandle } from './resizable';
+
+export { SchemaReview } from './schema-review';
+export type {
+  SchemaRelationship,
+  SchemaRename,
+  SchemaReviewHandle,
+  SchemaReviewLocation,
+  SchemaReviewProps,
+  SchemaSnapshot,
+  SchemaStage,
+} from './schema-review/types';

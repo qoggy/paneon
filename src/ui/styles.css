@@ -4,6 +4,7 @@
 @import './markdown-theme.css';
 @import './markdown-frontmatter.css';
 @import './code-block-primitives.css';
+@import './schema-review/schema-review.css';
 
 @custom-variant dark (&:is(.dark *));
 

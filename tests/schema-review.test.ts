@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { brokerage, tickets } from './schema-review-fixtures.ts';
+import type { GraphInput } from '../src/ui/schema-review/graph-model';
+const { convertDdl } = (await import(
+  '../dist/ui/schema-review/' + 'ddl-converter.js'
+)) as typeof import('../src/ui/schema-review/ddl-converter');
+const { compareSnapshots, graphTables, mergeSnapshots, relationKey } = (await import(
+  '../dist/ui/schema-review/' + 'graph-model.js'
+)) as typeof import('../src/ui/schema-review/graph-model');
+
+function changesOf({ baseline, proposed, renames }: GraphInput) {
+  assert.ok(baseline);
+  return compareSnapshots(baseline, proposed, renames);
+}
+
+void test('MySQL joins without foreign keys infer only single-column uniqueness; external fields share a source', () => {
+  const { graph, notices } = convertDdl(brokerage);
+  assert.deepEqual(notices, []);
+  const { tables, relations } = graph.proposed;
+  assert.equal(relations.length, 3);
+  assert.deepEqual(relations[0].cardinality, { from: '0..N', to: '0..1' });
+  assert.equal(relations[0].foreignKey, undefined);
+  assert.equal(relations[1].cardinality, undefined);
+  assert.equal(relations[2].cardinality, undefined);
+  assert.equal(tables[0].columns[0].type?.toLowerCase(), 'bigint unsigned');
+  assert.equal(tables[0].columns[0].increment, true);
+  assert.equal(tables[0].columns[1].description, 'Brokerage account number');
+  assert.equal(tables[0].columns[1].type?.toLowerCase(), 'varchar(64) collate utf8mb4_bin');
+  assert.deepEqual(
+    tables[1].indexes?.map(({ columns }) => columns),
+    [
+      ['bank_account_number', 'ledger_type', 'category_code'],
+      ['bank_account_number', 'market', 'category_code'],
+    ],
+  );
+  const nodes = graphTables(graph.proposed);
+  assert.equal(nodes.get('Brokerage platform')?.external, true);
+  assert.deepEqual(nodes.get('Clearing platform')?.columns, [{ name: 'account_number' }]);
+});
+
+void test('supplied cardinality wins, unknown local fields leave other relations and DDL usable', () => {
+  const { graph, notices } = convertDdl({
+    ...brokerage,
+    proposed: {
+      ...brokerage.proposed,
+      relations: [
+        { ...brokerage.proposed.relations[0], cardinality: { from: '0..N', to: '1' } },
+        { from: 'bank_account.missing', to: 'Other platform.account_number' },
+      ],
+    },
+  });
+  assert.deepEqual(
+    graph.proposed.relations.map(({ cardinality }) => cardinality),
+    [{ from: '0..N', to: '1' }],
+  );
+  assert.equal(graph.proposed.tables.length, 2);
+  assert.match(notices[0].en, /bank_account\.missing/);
+});
+
+void test('DDL name hints align table, column, index and relationship changes', () => {
+  const { graph } = convertDdl(tickets);
+  const changes = changesOf(graph);
+  assert.deepEqual(
+    changes.tables,
+    new Map([
+      ['support_tickets', 'modified'],
+      ['legacy_ticket_logs', 'removed'],
+      ['ticket_events', 'added'],
+    ]),
+  );
+  assert.deepEqual(
+    changes.fields.get('support_tickets'),
+    new Map([
+      ['subject', 'modified'],
+      ['status', 'modified'],
+      ['created_at', 'modified'],
+      ['agent_note', 'modified'],
+      ['legacy_tag', 'removed'],
+      ['external_ref', 'added'],
+    ]),
+  );
+  assert.equal(changes.names.baselineTable('support_tickets'), 'tickets');
+  assert.equal(changes.names.index('tickets', 'status_idx'), 'ticket_status_idx');
+  const key = relationKey({ from: 'support_tickets.contact_id', to: 'contacts.id' });
+  assert.equal(changes.relations.get(key), 'modified');
+  assert.deepEqual(changes.previousRelations.get(key)?.cardinality, { from: '0..1', to: '1' });
+  assert.deepEqual(graph.proposed.relations[0].cardinality, { from: '0..N', to: '1' });
+  assert.ok(graph.baseline);
+  const merged = mergeSnapshots(graph.baseline, graph.proposed, changes);
+  assert.equal(
+    merged.tables.some(({ name }) => name === 'tickets'),
+    false,
+  );
+  assert.equal(merged.relations.length, 3);
+});
+
+void test('explicit join-table change yields one removed and two added field-to-field relationships', () => {
+  const { graph } = convertDdl({
+    dialect: 'postgres',
+    baseline: {
+      ddl: 'CREATE TABLE orders (id bigint PRIMARY KEY); CREATE TABLE invoices (id bigint PRIMARY KEY, order_id bigint REFERENCES orders(id));',
+    },
+    proposed: {
+      ddl: `CREATE TABLE orders (id bigint PRIMARY KEY);
+CREATE TABLE invoices (id bigint PRIMARY KEY);
+CREATE TABLE invoice_orders (
+  order_id bigint REFERENCES orders(id),
+  invoice_id bigint REFERENCES invoices(id),
+  PRIMARY KEY(order_id, invoice_id)
+);`,
+    },
+  });
+  assert.deepEqual([...changesOf(graph).relations.values()], ['removed', 'added', 'added']);
+  assert.deepEqual(graph.proposed.tables[2].keys?.[0].columns, ['order_id', 'invoice_id']);
+});
+
+void test('PostgreSQL partial unique indexes retain their predicate and do not imply global uniqueness', () => {
+  const { graph } = convertDdl({
+    dialect: 'postgres',
+    proposed: {
+      ddl: `CREATE TABLE parent (id bigint PRIMARY KEY);
+CREATE TABLE child (id bigint PRIMARY KEY, parent_id bigint NOT NULL REFERENCES parent(id), active boolean);
+CREATE UNIQUE INDEX active_parent_unique ON child(parent_id) WHERE active = true;`,
+    },
+  });
+  const index = graph.proposed.tables[1].indexes?.[0];
+  assert.ok(index?.definition);
+  assert.match(index.definition, /WHERE.*active/i);
+  assert.equal(index.global, undefined);
+  assert.notEqual(graph.proposed.relations[0].cardinality?.from, '0..1');
+});
+
+void test('empty snapshots are usable and SQL syntax errors are reported', () => {
+  assert.deepEqual(
+    convertDdl({ dialect: 'postgres', proposed: { ddl: '' } }).graph.proposed.tables,
+    [],
+  );
+  assert.throws(
+    () => convertDdl({ dialect: 'postgres', proposed: { ddl: 'CREATE TABLE broken (' } }),
+    /DDL 解析失败/,
+  );
+});

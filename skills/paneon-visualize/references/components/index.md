@@ -53,12 +53,13 @@ Each file covers one module of `@qoggy/paneon/ui`: when to use it, its import st
 
 ## Rich content
 
-| Component                  | Use when                                                                                                    |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| [CodeBlock](code-block.md) | Show a read-only code snippet with syntax highlighting, optional line numbers and a highlighted line range. |
-| [Markdown](markdown.md)    | Render a Markdown document, such as a plan or report, with GFM, code blocks, Mermaid diagrams and images.   |
-| [Image](image.md)          | Show a local or remote image, such as a chart or screenshot produced during analysis.                       |
-| [FileIcon](file-icon.md)   | Show a file type icon selected from a file name or path.                                                    |
-| [Mermaid](mermaid.md)      | Draw a diagram, such as a flowchart or sequence diagram, from Mermaid source.                               |
-| [DiffView](diff.md)        | Compare two versions of a text, without needing a repository.                                               |
-| [Tree](tree.md)            | Show an expandable hierarchy, such as a file tree, where the human selects or opens items.                  |
+| Component                        | Use when                                                                                                    |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| [CodeBlock](code-block.md)       | Show a read-only code snippet with syntax highlighting, optional line numbers and a highlighted line range. |
+| [Markdown](markdown.md)          | Render a Markdown document, such as a plan or report, with GFM, code blocks, Mermaid diagrams and images.   |
+| [Image](image.md)                | Show a local or remote image, such as a chart or screenshot produced during analysis.                       |
+| [FileIcon](file-icon.md)         | Show a file type icon selected from a file name or path.                                                    |
+| [Mermaid](mermaid.md)            | Draw a diagram, such as a flowchart or sequence diagram, from Mermaid source.                               |
+| [DiffView](diff.md)              | Compare two versions of a text, without needing a repository.                                               |
+| [SchemaReview](schema-review.md) | Review SQL tables, their relationships, or changes between two complete DDL snapshots.                      |
+| [Tree](tree.md)                  | Show an expandable hierarchy, such as a file tree, where the human selects or opens items.                  |
