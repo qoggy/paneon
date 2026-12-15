@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Refresh File Review and Diff Review to reread files from disk. File Review also rescans directories, and existing annotations still open the snapshots they refer to.
+- See added and removed line counts in the diff toolbar.
+
+### Changed
+
+- Align the file list toolbar and search field with the diff header in Diff Review and Git Review's working-changes view.
+
+### Fixed
+
+- Restore bullets in Markdown unordered lists, including nested lists.
+
 ## [0.8.0] - 2026-12-02
 
 ### Added
@@ -207,7 +220,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automatic source reload, restoration of stored pages on demand, limits on resident page resources, and cleanup of obsolete generated files.
 - Runnable explanation examples for dining philosophers and Sentinel's sliding window, plus a read-only GitHub pull request workspace using the local `gh` CLI.
 
-[unreleased]: https://github.com/qoggy/paneon/compare/v0.8.0...0.8.x
+[unreleased]: https://github.com/qoggy/paneon/compare/v0.8.0...develop
 [0.8.0]: https://github.com/qoggy/paneon/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/qoggy/paneon/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/qoggy/paneon/compare/v0.6.0...v0.7.0

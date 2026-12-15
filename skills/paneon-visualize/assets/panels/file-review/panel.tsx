@@ -736,7 +736,7 @@ function FileReviewPanel() {
 
 export default definePanel({
   id: 'file-review',
-  requires: { paneon: '>=0.8.0 <0.9.0' },
+  requires: { paneon: '>=0.9.0 <0.10.0' },
   input: fileReviewParamsSchema,
   render: FileReviewPanel,
 });
