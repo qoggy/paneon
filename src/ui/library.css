@@ -1,0 +1,221 @@
+/* UI styles without Tailwind itself; the panel compiler adds Tailwind with explicit sources. */
+@import 'tw-animate-css';
+@import './upstream-tailwind.css';
+@import './markdown-theme.css';
+@import './markdown-frontmatter.css';
+@import './code-block-primitives.css';
+@import './schema-review/schema-review.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-markdown-background: var(--markdown-background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  --markdown-background: #ffffff;
+  --diff-delete: #eeeeee;
+  --diff-add: #e8f7e8;
+  --diff-modify: #e7effa;
+  --diff-delete-text: #cfcfcf;
+  --diff-add-text: #b9e5ba;
+  --diff-modify-text: #b8d2f2;
+  --git-lane-0: #7c3aed;
+  --git-lane-1: #0891b2;
+  --git-lane-2: #16a34a;
+  --git-lane-3: #a16207;
+  --git-lane-4: #db2777;
+  --git-lane-5: #2563eb;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+  --markdown-background: #0d1117;
+  --diff-delete: #303033;
+  --diff-add: #20382a;
+  --diff-modify: #253448;
+  --diff-delete-text: #414147;
+  --diff-add-text: #294730;
+  --diff-modify-text: #2d425f;
+  --git-lane-0: #b794f6;
+  --git-lane-1: #22d3ee;
+  --git-lane-2: #4ade80;
+  --git-lane-3: #facc15;
+  --git-lane-4: #f472b6;
+  --git-lane-5: #60a5fa;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Restore native bullet styles, including nesting, after Tailwind's list reset. */
+.markdown-body ul {
+  list-style-type: revert;
+}
+
+/* Keep Markdown flow spacing while letting the bundled shadcn layers style code. */
+.markdown-body [data-slot='markdown-code-block'] {
+  margin-bottom: 1rem;
+}
+
+:root .markdown-body [data-slot='markdown-code-block'] [data-slot='code-block-content'],
+:root .markdown-body [data-slot='markdown-code-block'] [data-slot='code-block-code'] {
+  all: revert-layer;
+}
+
+/* The final newline is already in the preceding row's source text. */
+.markdown-body
+  [data-slot='markdown-code-block']
+  [data-slot='code-block-line']:last-child:has(> [data-slot='code-block-line-content']:empty) {
+  display: none;
+}
+
+[data-shiki-token] {
+  color: var(--shiki-light-color);
+  font-style: var(--shiki-light-style);
+  font-weight: var(--shiki-light-weight);
+}
+.dark [data-shiki-token] {
+  color: var(--shiki-dark-color);
+  font-style: var(--shiki-dark-style);
+  font-weight: var(--shiki-dark-weight);
+}
+
+/* Preserve syntax hues while keeping marked comments and keywords readable
+   against the stronger inline backgrounds in both themes. */
+[data-diff-inline] {
+  color: color-mix(in srgb, currentColor 60%, black);
+}
+
+.dark [data-diff-inline] {
+  color: color-mix(in srgb, currentColor 55%, white);
+}
+
+/* A palette change is atomic; normal control transitions resume after its first paint. */
+html[data-theme-changing] *,
+html[data-theme-changing] *::before,
+html[data-theme-changing] *::after {
+  transition: none !important;
+}
+
+/* The outline is outside the source-mapped content, with no extra first/last block spacing. */
+:root .markdown-body > [data-markdown-content] > :first-child {
+  margin-top: 0 !important;
+}
+:root .markdown-body > [data-markdown-content] > :last-child {
+  margin-bottom: 0 !important;
+}
+.markdown-body .markdown-toc {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* GitHub's float-clearing pseudo-elements must not consume outline grid columns. */
+:root .markdown-body[data-toc-mode='sidebar']::before,
+:root .markdown-body[data-toc-mode='sidebar']::after {
+  display: none;
+}

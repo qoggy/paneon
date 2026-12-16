@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { esmExternalRequirePlugin } from 'rolldown/plugins';
 import { fileURLToPath } from 'node:url';
+import { cpSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { componentActions } from './src/compiler/component-library.ts';
 
 const browserModulesWithoutSideEffects = ['yaml', 'jsonc-parser'];
@@ -21,6 +23,18 @@ export default defineConfig({
     }),
     react(),
     tailwindcss(),
+    {
+      name: 'library-styles',
+      writeBundle() {
+        // Panels compile Tailwind once over these sources, the built components
+        // and their own code, so author variants follow the base utilities.
+        const source = fileURLToPath(new URL('./src/ui', import.meta.url));
+        const target = fileURLToPath(new URL('./dist/ui/styles', import.meta.url));
+        for (const file of readdirSync(source, { recursive: true, encoding: 'utf8' }))
+          if (file.endsWith('.css') && file !== 'styles.css')
+            cpSync(join(source, file), join(target, file));
+      },
+    },
     {
       name: 'browser-module-metadata',
       generateBundle() {

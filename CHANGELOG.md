@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Restore bullets in Markdown unordered lists, including nested lists.
+- Apply responsive and state variants in custom pages when the base utility is also used by a built-in component, such as `flex-col md:flex-row`.
+- Generate theme color utilities in custom pages, such as `bg-primary/15` and `bg-sidebar-accent`, even when no built-in component uses them.
 
 ## [0.8.0] - 2026-12-02
 

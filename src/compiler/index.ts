@@ -322,14 +322,29 @@ async function compileSnapshot(
     // implementations and unused exports; scanning the filesystem would include
     // unrelated/server-only content and could race the source snapshot.
     writeFileSync(authorSource, [...client.sources.values()].join('\n'));
+    // One Tailwind pass covers the UI library and the author's sources, so each
+    // utility appears once in Tailwind's order (a variant such as md:flex-row
+    // after its base flex-col) and author classes resolve the library theme.
+    const uiStyles = join(PACKAGE_ROOT, 'dist/ui/styles/library.css');
+    const uiRoot = join(PACKAGE_ROOT, existsSync(uiStyles) ? 'dist/ui' : 'src/ui');
     writeFileSync(
       authorCss,
-      `@import ${JSON.stringify(require.resolve('tailwindcss/index.css'))} source(none);\n@source ${JSON.stringify(authorSource)};\n@custom-variant dark (&:is(.dark *));`,
+      [
+        `@import ${JSON.stringify(require.resolve('tailwindcss/index.css'))} source(none);`,
+        `@import ${JSON.stringify(existsSync(uiStyles) ? uiStyles : join(uiRoot, 'library.css'))};`,
+        `@source ${JSON.stringify(uiRoot)};`,
+        `@source not ${JSON.stringify(join(uiRoot, 'node_modules'))};`,
+        `@source ${JSON.stringify(authorSource)};`,
+      ].join('\n'),
     );
-    const theme = join(PACKAGE_ROOT, 'dist/ui/theme.css');
+    // Tailwind reads the UI styles and scanned sources outside Vite's module
+    // graph; record them so a rebuilt UI invalidates artifact reuse.
+    for (const file of readdirSync(uiRoot, { recursive: true, encoding: 'utf8' }))
+      if (!file.startsWith('node_modules') && /\.(css|js|tsx?)$/.test(file))
+        snapshot.read(join(uiRoot, file));
     writeFileSync(
       frameSource,
-      `import ${JSON.stringify(authorCss)};${existsSync(theme) ? `import ${JSON.stringify(theme)};` : ''}\nimport React,{useSyncExternalStore} from 'react';import {UIProvider} from '@qoggy/paneon/ui';import {createRoot} from 'react-dom/client';import definition from ${JSON.stringify(entry)};import {initializeBridge,PanelInputContext,getUI,subscribeUI,panelBrowserAction} from '@qoggy/paneon/sdk/client';\nfunction Environment(){const ui=useSyncExternalStore(subscribeUI,getUI);return React.createElement(UIProvider,{ui,onBrowserAction:panelBrowserAction},React.createElement(definition.render));}let mounted=false;window.addEventListener('message',(event)=>{const m=event.data;if(m?.paneon!==true||m.direction!=='init'||event.source!==parent||mounted)return;mounted=true;initializeBridge(m);createRoot(document.getElementById('root')!).render(React.createElement(PanelInputContext.Provider,{value:m.params},React.createElement(Environment)));});parent.postMessage({paneon:true,direction:'ready'},'*');`,
+      `import ${JSON.stringify(authorCss)};\nimport React,{useSyncExternalStore} from 'react';import {UIProvider} from '@qoggy/paneon/ui';import {createRoot} from 'react-dom/client';import definition from ${JSON.stringify(entry)};import {initializeBridge,PanelInputContext,getUI,subscribeUI,panelBrowserAction} from '@qoggy/paneon/sdk/client';\nfunction Environment(){const ui=useSyncExternalStore(subscribeUI,getUI);return React.createElement(UIProvider,{ui,onBrowserAction:panelBrowserAction},React.createElement(definition.render));}let mounted=false;window.addEventListener('message',(event)=>{const m=event.data;if(m?.paneon!==true||m.direction!=='init'||event.source!==parent||mounted)return;mounted=true;initializeBridge(m);createRoot(document.getElementById('root')!).render(React.createElement(PanelInputContext.Provider,{value:m.params},React.createElement(Environment)));});parent.postMessage({paneon:true,direction:'ready'},'*');`,
     );
     stage = 'client-build';
     await build({

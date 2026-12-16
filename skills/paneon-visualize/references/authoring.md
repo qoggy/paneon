@@ -165,9 +165,9 @@ return <Button onClick={() => void save()}>Save selection</Button>;
 
 ## Components
 
-Prefer the existing components over hand-built ones: pages get built faster and stay consistent in style and experience. Import them from `@qoggy/paneon/ui`. They follow upstream shadcn with its default Neutral theme; do not redefine the palette, font scale, radius or control height. Compound components export their parts with the same prefix, such as `Card` with `CardHeader` and `CardContent`.
+Prefer the existing components over hand-built ones: pages get built faster and stay consistent in style and experience. Import them from `@qoggy/paneon/ui`. They come with a default theme; do not redefine the palette, font scale, radius or control height. Compound components export their parts with the same prefix, such as `Card` with `CardHeader` and `CardContent`.
 
-Find a component in the [component index](components/index.md), then read its file for the import statement and common props. Annotation APIs are described [below](#annotations).
+Read the [component index](components/index.md) before writing a page. Then read the files of the components the page needs for their import statements and common props. Annotation APIs are described [below](#annotations).
 
 - Links to local files, such as `[retry loop](./src/app.ts#L12-L18)`, open the file read-only with those lines highlighted. Use them in explanations to point at the code being discussed. Relative paths resolve against `--cwd`; when rendering a Markdown file, pass `sourcePath="docs/plan.md"` so its links resolve from that file's directory. Absolute paths and `file://` also work.
 
