@@ -3,6 +3,10 @@ import * as U from '../../src/ui/index';
 export default function Variants() {
  const [tab,setTab]=useState('one'); const [text,setText]=useState(''); const [open,setOpen]=useState(false); const [popover,setPopover]=useState(false); const [menu,setMenu]=useState(false); const [slider,setSlider]=useState(25);
  return <U.Page title="Behavior variants">
+ <U.Button size="sm" variant="ghost">Small button</U.Button>
+ <U.Button variant="outline">Outline button</U.Button>
+ <U.Button variant="secondary">Secondary button</U.Button>
+ <U.Button variant="destructive">Destructive button</U.Button>
  <U.Slider aria-label="Default slider" />
  <U.Slider min={10} max={50} aria-label="Minimum slider" />
  <U.Slider defaultValue={[20,80]} aria-label="Range slider" getAriaLabel={index=>index===0?'Lower bound':'Upper bound'} />

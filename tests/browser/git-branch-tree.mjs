@@ -45,6 +45,21 @@ try {
   const files = frame.getByRole('complementary', { name: '改动文件', exact: true });
   await feature.waitFor();
   await frame.locator('[data-file-directory]').first().waitFor();
+  const remote = sidebar.getByRole('button', { name: '分支目录 origin', exact: true });
+  const remoteFeature = sidebar.getByRole('button', {
+    name: '分支目录 backup/feature',
+    exact: true,
+  });
+  await page.mouse.move(0, 0);
+  for (const group of [feature, remote, remoteFeature]) {
+    assert.ok(await group.getAttribute('data-tree-item'), 'Branch groups use the shared Tree');
+    assert.equal(await group.getAttribute('aria-expanded'), 'true');
+    assert.equal(
+      await group.evaluate((element) => getComputedStyle(element).backgroundColor),
+      'rgba(0, 0, 0, 0)',
+      'Expanded branch groups have a transparent background away from hover',
+    );
+  }
   const before = {
     branchArrowIsSvg: (await feature.locator('svg').count()) === 1,
     fileListHeight: (await files.boundingBox()).height,
@@ -87,12 +102,15 @@ try {
   }
   await fold(feature);
   await fold(sidebar.getByRole('button', { name: '分支目录 feature/review', exact: true }));
-  await fold(sidebar.getByRole('button', { name: '分支目录 origin', exact: true }));
+  await fold(remote);
   await fold(sidebar.getByRole('button', { name: '分支目录 releases', exact: true }));
   const search = sidebar.getByLabel('搜索分支或标签', { exact: true });
   await feature.click();
   await search.fill('feature/review/nested');
-  await button('本地分支 feature/review/nested').waitFor();
+  assert.equal(
+    await button('本地分支 feature/review/nested').getAttribute('data-tree-item'),
+    'refs/heads/feature/review/nested',
+  );
   assert.equal(await feature.getAttribute('aria-expanded'), 'true');
   await search.fill('');
   assert.equal(

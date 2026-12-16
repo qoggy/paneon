@@ -15,7 +15,7 @@ export const layoutInput = {
   pageSize: 3,
   columns: [
     { key: 'service', label: '服务' },
-    { key: 'latency', label: '耗时 ms', type: 'number' },
+    { key: 'latency', label: '延迟（ms）', type: 'number' },
     { key: 'healthy', label: '健康', type: 'boolean' },
     { key: 'note', label: '说明' },
   ],

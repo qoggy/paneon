@@ -31,7 +31,7 @@ import { parseFrontmatter } from './markdown-frontmatter';
 import { MarkdownFrontmatter } from './markdown-frontmatter-view';
 import { Mermaid } from './mermaid';
 import { MarkdownCodeBlock } from './markdown-code-block';
-import { MarkdownCodeRevealContext } from './markdown-code-reveal';
+import { MarkdownRevealContext } from './markdown-reveal';
 import { markdownCodeText } from './code-highlighting';
 import { ImageContent } from './image';
 import { useImagePreview } from './image-preview';
@@ -335,7 +335,13 @@ const MarkdownContent = /*#__PURE__*/ memo(function MarkdownContent({
           annotated={annotated}
           {...preview.events}
         >
-          {metadata && <MarkdownFrontmatter value={metadata} annotated={annotated ?? false} />}
+          {metadata && (
+            <MarkdownFrontmatter
+              value={metadata}
+              annotated={annotated ?? false}
+              allowPreview={metadata.markdown.trim().length > 0}
+            />
+          )}
           <MarkdownMediaContext.Provider
             value={annotated ? { ref: annotationReference, source: children } : undefined}
           >
@@ -366,7 +372,7 @@ function AnnotatedMarkdown<TRef>({
   const { t } = useUI();
   useAnnotations<TRef>();
   const root = useRef<HTMLDivElement>(null);
-  const codeReveals = useMemo(() => new Set<CodeReveal>(), []);
+  const textReveals = useMemo(() => new Set<CodeReveal>(), []);
   const key = annotationKey(target);
   const reference = useMemo(() => JSON.parse(key) as TRef, [key]);
   // A prop refresh must not silently reattach a saved/in-progress annotation to newer text.
@@ -410,14 +416,10 @@ function AnnotatedMarkdown<TRef>({
         ref: reference,
         source,
         segments,
-        locate: codeReveals.size
-          ? async ({ text }) => {
-              if (text)
-                await Promise.all(
-                  Array.from(codeReveals, (reveal) => Promise.resolve(reveal(text))),
-                );
-            }
-          : undefined,
+        locate: async ({ text }) => {
+          if (text && textReveals.size > 0)
+            await Promise.all(Array.from(textReveals, (reveal) => Promise.resolve(reveal(text))));
+        },
         locateAfterAdapter: true,
       });
     };
@@ -429,10 +431,10 @@ function AnnotatedMarkdown<TRef>({
       observer.disconnect();
       unregister?.();
     };
-  }, [store, reference, source, props.components, props.frontmatter, plugins, codeReveals]);
+  }, [store, reference, source, props.components, props.frontmatter, plugins, textReveals]);
   return (
     <>
-      <MarkdownCodeRevealContext.Provider value={codeReveals}>
+      <MarkdownRevealContext.Provider value={textReveals}>
         <MarkdownContent
           {...props}
           rootRef={root}
@@ -442,7 +444,7 @@ function AnnotatedMarkdown<TRef>({
         >
           {source}
         </MarkdownContent>
-      </MarkdownCodeRevealContext.Provider>
+      </MarkdownRevealContext.Provider>
       {source !== children && (
         <p role="status" className="mt-2 text-xs text-muted-foreground" data-markdown-retained="">
           {t(

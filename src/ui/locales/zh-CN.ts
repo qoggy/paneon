@@ -1,6 +1,9 @@
 import type en from './en';
 const zh: Record<keyof typeof en, string> = {
   'On this page': '本页内容',
+  'YAML metadata': 'YAML 元信息',
+  'Expand YAML': '展开全部',
+  'Collapse YAML': '收起',
   breadcrumb: '面包屑导航',
   More: '更多',
   'Copy code': '复制代码',

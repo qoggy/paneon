@@ -70,7 +70,8 @@ try {
     const before = await mainGeometry();
     const trigger = button(language === 'en' ? 'View details: SQLite' : '查看详情：SQLite');
     await trigger.click();
-    await dialog('SQLite').waitFor();
+    // Base UI mounts the drawer before starting its opening transition.
+    await dialog('SQLite').and(frame.locator(':not([data-starting-style])')).waitFor();
     await dialog('SQLite').evaluate(async (element) => {
       await Promise.all(element.getAnimations().map((animation) => animation.finished));
     });
@@ -89,8 +90,11 @@ try {
         trapped: element.contains(document.activeElement),
       };
     });
-    assert.ok(metrics.left >= 0 && metrics.right <= metrics.viewport);
-    assert.ok(Math.abs(metrics.width - Math.min(1024, metrics.viewport * 0.85)) < 2);
+    assert.ok(metrics.left >= 0 && metrics.right <= metrics.viewport, JSON.stringify(metrics));
+    assert.ok(
+      Math.abs(metrics.width - Math.min(1024, metrics.viewport * 0.85)) < 2,
+      JSON.stringify(metrics),
+    );
     assert.deepEqual(
       await dialog('SQLite')
         .locator('[data-slot="sheet-title"]')

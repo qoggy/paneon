@@ -34,7 +34,6 @@ const english = {
   '高亮关系 {from} → {to}': 'Highlight relationship {from} → {to}',
   '查看 {name}': 'View {name}',
   '基数变化（按关联方向） {changes}': 'Cardinality change (from → to): {changes}',
-  横向滚动可查看其余表和关系: 'Scroll horizontally to see the rest of the diagram',
   默认规则: 'Default action',
   '{from} 的基数 {fromCount}，{to} 的基数 {toCount}': '{from}: {fromCount}, {to}: {toCount}',
   基数未标注: 'Cardinality unspecified',

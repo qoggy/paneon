@@ -196,10 +196,12 @@ export function MarkdownOutline({
       onSelectionChange={jump}
       getItemPresentation={(_item, state) => ({
         'data-toc-active': state.selected,
-        className: state.selected
-          ? 'font-semibold text-blue-600 hover:text-blue-600 dark:text-blue-400 dark:hover:text-blue-400'
-          : 'text-muted-foreground',
-        style: { backgroundColor: 'transparent' },
+        className: cn(
+          'bg-transparent font-normal hover:bg-muted aria-expanded:bg-transparent aria-expanded:hover:bg-muted',
+          state.selected
+            ? 'text-blue-600 hover:text-blue-600 aria-expanded:text-blue-600 dark:text-blue-400 dark:hover:text-blue-400 dark:aria-expanded:text-blue-400'
+            : 'text-muted-foreground aria-expanded:text-muted-foreground aria-expanded:hover:text-foreground',
+        ),
       })}
       aria-label={t('On this page')}
     />
@@ -304,7 +306,7 @@ export function MarkdownOutline({
               maxHeight: Math.min(360, placement.height),
             }}
           >
-            <PopoverTitle className="mb-3 text-sm font-medium">{t('On this page')}</PopoverTitle>
+            <PopoverTitle>{t('On this page')}</PopoverTitle>
             <nav aria-label={t('On this page')}>{tree}</nav>
           </PopoverContent>
         </Popover>

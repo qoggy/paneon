@@ -1,10 +1,13 @@
-:root .markdown-body [data-markdown-frontmatter] {
+:root .markdown-body [data-yaml-frame] {
   margin-bottom: 1rem;
-  font-size: 0.875em;
 }
 
-:root .markdown-body [data-markdown-frontmatter]:empty {
+:root .markdown-body [data-yaml-frame]:has([data-markdown-frontmatter]:empty) {
   display: none;
+}
+
+:root .markdown-body [data-markdown-frontmatter] {
+  font-size: 0.875em;
 }
 
 :root .markdown-body [data-markdown-frontmatter] dl {

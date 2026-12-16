@@ -150,7 +150,6 @@ export function RepositoryPicker({
           render={
             <Button
               variant="secondary"
-              size="sm"
               disabled={selectionDisabled}
               aria-label={t('仓库')}
               aria-description={current && `${repositoryLabel(current)} · ${current.path}`}
@@ -168,7 +167,7 @@ export function RepositoryPicker({
         <PopoverContent
           align="start"
           aria-label={t('仓库')}
-          className="w-[36rem] max-w-[calc(100vw-2rem)] p-0"
+          className="w-[36rem] max-w-[calc(100vw-2rem)] gap-0 p-0"
         >
           <div className="max-h-[60dvh] overflow-auto p-2">
             {repositories.map((repository) => {
@@ -262,29 +261,27 @@ export function RepositoryPicker({
         }}
       >
         <DialogContent
-          className={browsing ? 'gap-6 overflow-hidden p-0 transition-none' : 'transition-none'}
-          style={browsing ? { maxWidth: 'min(42rem, calc(100vw - 2rem))' } : undefined}
+          className="grid-cols-1 transition-none"
+          style={{ maxWidth: `min(${browsing ? '42rem' : '32rem'}, calc(100vw - 2rem))` }}
         >
-          <DialogHeader className={browsing ? 'px-6 pt-6' : undefined}>
+          <DialogHeader>
             <DialogTitle>{t(browsing ? 'Choose a directory' : 'Add repository')}</DialogTitle>
           </DialogHeader>
           {browsing ? (
             <>
-              <div className="px-6">
-                <DirectoryPicker
-                  directory={directory}
-                  selectedPath={selectedDirectory}
-                  pending={browsePending}
-                  onNavigate={(path) => void browse(path)}
-                  onSelect={setSelectedDirectory}
-                />
-              </div>
+              <DirectoryPicker
+                directory={directory}
+                selectedPath={selectedDirectory}
+                pending={browsePending}
+                onNavigate={(path) => void browse(path)}
+                onSelect={setSelectedDirectory}
+              />
               {error && (
-                <Alert variant="destructive" className="mx-6 w-auto">
+                <Alert variant="destructive">
                   <AlertDescription>{error}</AlertDescription>
                 </Alert>
               )}
-              <DialogFooter className="border-t px-6 py-4">
+              <DialogFooter>
                 <Button type="button" variant="outline" onClick={backFromBrowse}>
                   {t('Back')}
                 </Button>

@@ -801,6 +801,7 @@ export async function verifyGitLayout(f, page) {
   assert.equal(await frame.getByLabel('搜索文件', { exact: true }).count(), 0);
   assert.equal(await frame.getByText(/^改动文件 ·/).count(), 0);
   assert.equal(await frame.getByRole('heading', { name: '提交说明', exact: true }).count(), 0);
+  await button('自动换行').click();
   const oldViewport = frame.locator('[data-diff-scroll="old"]').first();
   const newViewport = frame.locator('[data-diff-scroll="new"]').first();
   const oldBox = await oldViewport.boundingBox(),

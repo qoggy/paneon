@@ -49,6 +49,12 @@ try {
   assert.equal((await state()).selected, null);
   assert.deepEqual((await state()).actions, []);
   assert.equal(await button('deep.ts').getAttribute('data-level'), '3');
+  assert.equal(await button('folder').getAttribute('aria-expanded'), 'true');
+  assert.equal(
+    await button('folder').evaluate((element) => getComputedStyle(element).backgroundColor),
+    'rgba(0, 0, 0, 0)',
+    'Expansion alone does not highlight a folder.',
+  );
   await button('deep.ts').click();
   assert.deepEqual((await state()).actions, []);
   const selectedOnce = (await state()).selectionChanges;

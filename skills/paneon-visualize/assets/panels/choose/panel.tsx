@@ -697,7 +697,7 @@ function ChoosePanel() {
           tabIndex={-1}
           aria-describedby={undefined}
           side="right"
-          className="w-[min(64rem,85vw)] gap-0 overflow-hidden outline-none sm:max-w-none"
+          className="gap-0 overflow-hidden outline-none data-[side=right]:w-[min(64rem,85vw)] data-[side=right]:sm:max-w-none"
           initialFocus={detailContent}
           finalFocus={detailTrigger}
         >

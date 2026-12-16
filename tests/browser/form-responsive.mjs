@@ -99,6 +99,7 @@ try {
   // events near a resized iframe's bottom edge.
   await frame.getByRole('button', { name: 'Submit form', exact: true }).press('Enter');
   await frame.locator('#field-0-error').waitFor();
+  await frame.getByRole('radio', { name: '中国', exact: true }).press('Space');
   const measurements = [];
   for (const scenario of [
     { name: 'desktop-1440', viewport: 1440 },
@@ -128,7 +129,9 @@ try {
       const text = rect('input[type="text"]');
       const textarea = rect('textarea');
       const select = rect('[role="combobox"]');
-      const clear = rect('button[aria-label^="Clear"]');
+      const clear = rect('button[aria-label="Clear 环境 / Environment"]');
+      const radio = rect('[role="radiogroup"]');
+      const radioClear = rect('button[aria-label="Clear 区域 / Region"]');
       const submit = [...document.querySelectorAll('button')]
         .find((element) => element.textContent === 'Submit form')
         .getBoundingClientRect();
@@ -173,6 +176,12 @@ try {
         clearWidth: clear.width,
         clearGap: clear.left - select.right,
         clearRowOffset: Math.abs(clear.top + clear.height / 2 - select.top - select.height / 2),
+        radioClearBesideOptions:
+          radioClear.left >= radio.right &&
+          radioClear.left - radio.right <= 14 &&
+          radioClear.top < radio.bottom &&
+          radioClear.bottom > radio.top &&
+          radioClear.right <= form.right + 1,
         submitWidth: submit.width,
         submitLeftOffset: submit.left - form.left,
         gaps,
@@ -199,6 +208,7 @@ try {
     if (metric.contentWidth >= 288) assert.ok(metric.selectWidth >= 224);
     assert.ok(metric.clearWidth <= 36 && metric.clearGap >= 0 && metric.clearGap <= 8);
     assert.ok(metric.clearRowOffset <= 2);
+    assert.equal(metric.radioClearBesideOptions, true, scenario.name);
     assert.ok(metric.submitWidth < metric.contentWidth && Math.abs(metric.submitLeftOffset) <= 1);
     assert.ok(metric.gaps.every((gap) => gap >= 20 && gap <= 24));
     assert.deepEqual(metric.overflows, []);
@@ -220,6 +230,8 @@ try {
       });
     }
   }
+  await frame.getByRole('button', { name: 'Clear 区域 / Region', exact: true }).press('Enter');
+  assert.equal(await frame.getByRole('radio', { checked: true }).count(), 0);
   // The long selected option stays fully available in the existing option list.
   await frame.locator('#field-3').press('Space');
   await frame

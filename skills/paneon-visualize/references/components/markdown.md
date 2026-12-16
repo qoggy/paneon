@@ -18,7 +18,7 @@ interface MarkdownProps<TRef> {
   // `~~~` fences avoid backtick escaping inside template strings
   sourcePath?: string; // e.g. "docs/plan.md": relative links and images resolve from its directory; otherwise against --cwd
   outline?: 'auto' | 'popover' | 'off'; // default 'popover': heading directory that opens on demand at every width, no reserved sidebar; 'auto' is a responsive sidebar
-  frontmatter?: 'auto' | 'off'; // default 'auto': recognize a leading YAML block
+  frontmatter?: 'auto' | 'off'; // default 'auto': render leading YAML, with a preview for long blocks
   components?: Components; // react-markdown overrides; replacing `pre` drops Mermaid rendering; replacing `img` or `pre` drops annotations for them
   rehypePlugins?: PluggableList;
   annotationTarget?: TRef; // opt into page annotations; see authoring.md#markdown-codeblock-and-diffview

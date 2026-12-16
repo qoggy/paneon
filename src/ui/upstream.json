@@ -1,6 +1,6 @@
 {
   "retrievedAt": "2026-10-20",
-  "style": "new-york-v4",
+  "style": "base-nova",
   "baseColor": "neutral",
   "items": [
     {
@@ -421,5 +421,17 @@
   "adaptations": [
     "Base UI primitives and render composition replace the original Radix primitives; original Neutral tokens, component sizing and layout are retained.",
     "Popup positioning, focus, checked/open/active states and callers use native Base UI APIs."
-  ]
+  ],
+  "componentStyles": {
+    "retrievedAt": "2026-12-15",
+    "url": "https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/styles/style-nova.css",
+    "sha256": "980a427d441a2503d05f22f7809e60f6d88cc1754e4a1f88df970fd6ffb07ceb",
+    "verifiedWith": "shadcn@4.22.1 add (base-nova, neutral)",
+    "verifiedAt": "2026-12-16",
+    "adaptations": [
+      "Retain Paneon's public props, data slots, localized labels, and portal behavior when taking styles from the CLI output.",
+      "Use the orientation attributes emitted by the installed Base UI primitives.",
+      "Set Select's default whitespace on the item, where callers can override it for multiline options."
+    ]
+  }
 }

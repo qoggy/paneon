@@ -1,7 +1,7 @@
 import { FileDiffNotice } from '../../shared/file-diff-notice';
 import { useLocale } from '../../shared/i18n';
 import { useEffect, useRef, useState } from 'react';
-import { RefreshCw } from '../../shared/icons.tsx';
+import { RefreshCw, X } from '../../shared/icons.tsx';
 import { agent, definePanel, usePanelInput } from '@qoggy/paneon/sdk';
 import type { AnnotationValue, ElementAnnotationRef } from '@qoggy/paneon/sdk';
 import {
@@ -51,6 +51,7 @@ import { RepositoryPicker } from './repository-dialogs.tsx';
 import { createReviewInput } from './input.ts';
 import { CommitDetails, HistoryRows } from './history.tsx';
 import { ChangedFileTree } from './file-tree.tsx';
+import { snapshotPath } from './file-tree-model.ts';
 import { Branches } from './branches.tsx';
 import { HistoryWorkspace } from './history-workspace';
 import type { HistoryLayout } from './history-workspace';
@@ -109,6 +110,7 @@ function Review() {
   const snapshots = useRef(new Map<string, GitSnapshot>());
   const fileSnapshots = useRef(new Map<string, GitSnapshot>());
   const [collapsed, setCollapsed] = useState(true);
+  const [fileRead, setFileRead] = useState<{ path: string; error?: string }>();
   const [revisions, setRevisions] = useState<GitRevision[]>([]);
   const [revisionRefresh, setRevisionRefresh] = useState(0);
 
@@ -181,6 +183,7 @@ function Review() {
     const previous = views.current.get(key);
     setOldSnapshot(undefined);
     setCollapsed(true);
+    setFileRead(undefined);
     const sameGraph =
       request.type === 'history' &&
       request.historyContext &&
@@ -322,6 +325,7 @@ function Review() {
   function selectFile(file: GitFile) {
     serial.current++;
     setPending(false);
+    setFileRead(undefined);
     setOldFileSelected(false);
     save({ ...view, selectedFile: file.id });
   }
@@ -332,8 +336,10 @@ function Review() {
     setOldSnapshot(undefined);
     setError('');
     const known = fileSnapshots.current.get(`${listing.listingId}:${file.id}`);
+    const path = snapshotPath(file);
     setCollapsed(false);
-    save({ ...view, selectedFile: file.id, selected: known?.id });
+    setFileRead(known ? undefined : { path });
+    save({ ...view, selectedFile: file.id, selected: known?.id ?? view.selected });
     if (known) {
       setPending(false);
       return;
@@ -346,9 +352,10 @@ function Review() {
       snapshots.current.set(result.data.id, result.data);
       fileSnapshots.current.set(`${listing.listingId}:${file.id}`, result.data);
       save({ ...view, selectedFile: file.id, selected: result.data.id });
+      setFileRead(undefined);
     } catch (failure) {
       if (id === serial.current)
-        setError(failure instanceof Error ? failure.message : String(failure));
+        setFileRead({ path, error: failure instanceof Error ? failure.message : String(failure) });
     } finally {
       if (id === serial.current) setPending(false);
     }
@@ -439,6 +446,7 @@ function Review() {
     setPageError('');
     setOldSnapshot(undefined);
     setCollapsed(true);
+    setFileRead(undefined);
     activeKey.current = key;
     const saved = views.current.get(key);
     if (saved && (saved.listing || type === 'compare')) {
@@ -571,9 +579,11 @@ function Review() {
       setCheckingOut(false);
     }
   }
-  const selected = oldSnapshot ?? snapshots.current.get(view.selected ?? '');
-  const historyDiff = view.request.type === 'history' && !!selected && !collapsed;
-  const fileDiff = view.request.type !== 'history' && !!selected && !collapsed;
+  const selected =
+    oldSnapshot ?? (fileRead ? undefined : snapshots.current.get(view.selected ?? ''));
+  const showDiff = !collapsed && !!(selected || fileRead);
+  const historyDiff = view.request.type === 'history' && showDiff;
+  const fileDiff = view.request.type !== 'history' && showDiff;
   const fileLayout = useRef<FileReviewLayout | undefined>(undefined);
   const listing = view.listing,
     request = view.request;
@@ -771,7 +781,7 @@ function Review() {
       </div>
     </section>
   );
-  const diffPane = selected && (
+  const diffPane = (selected || fileRead) && (
     <section
       aria-label={t('文件差异')}
       className="flex h-[70dvh] min-h-0 min-w-0 flex-col overflow-hidden rounded-md border md:h-auto"
@@ -891,8 +901,41 @@ function Review() {
         </>
       )}
 
-      {!selected && !pending && (
-        <p className="text-sm text-muted-foreground">{t('选择文件查看差异。')}</p>
+      {!selected && fileRead && (
+        <>
+          <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5">
+            <span className="min-w-0 flex-1 truncate font-mono text-xs">{fileRead.path}</span>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-muted-foreground"
+                    aria-label={t('Collapse file diff')}
+                    onClick={collapseDiff}
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                }
+              />
+              <TooltipContent>{t('Collapse file diff')}</TooltipContent>
+            </Tooltip>
+          </div>
+          <div className="min-h-0 overflow-auto p-3">
+            {fileRead.error === undefined ? (
+              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Spinner aria-hidden="true" />
+                {message('Reading file…')}
+              </p>
+            ) : (
+              <Alert variant="destructive">
+                <AlertTitle>{t('读取失败')}</AlertTitle>
+                <AlertDescription>{fileRead.error}</AlertDescription>
+              </Alert>
+            )}
+          </div>
+        </>
       )}
     </section>
   );

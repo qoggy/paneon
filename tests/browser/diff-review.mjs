@@ -80,6 +80,7 @@ try {
   const fileToolbar = frame.getByRole('toolbar', { name: '文件操作', exact: true });
   const paths = frame.locator('[data-diff-source-headers]');
   const viewport = frame.locator('[data-diff-viewport]');
+  assert.equal(await button('自动换行').getAttribute('aria-pressed'), 'true');
   const toolbarBox = await fileToolbar.boundingBox();
   assert.equal(
     toolbarBox.y + toolbarBox.height,

@@ -52,10 +52,9 @@ try {
   const button = (name) => frame.getByRole('button', { name, exact: true });
   const viewport = frame.locator('[data-reading-viewport]');
   const divider = frame.getByRole('separator', { name: '调整差异两侧宽度' });
-  const content = await page
-    .waitForEvent('framenavigated', { timeout: 100 })
-    .catch(() => page.frames().find((f) => f.url().endsWith('/frame.html')));
   await frame.locator('[data-code-side="new"][data-line="250"]').waitFor();
+  const content = page.frames().find((candidate) => candidate.url().endsWith('/frame.html'));
+  assert.ok(content);
   assert.equal(
     await frame.locator('[data-diff-column-layout][data-slot="resizable-panel-group"]').count(),
     1,

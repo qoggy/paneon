@@ -125,9 +125,15 @@ try {
     await screenshot('no-match');
     await button('移除筛选 健康').click();
     assert.equal(await frame.getByLabel('搜索全表', { exact: true }).inputValue(), 'unmatched');
+    assert.equal(await button('重置视图').count(), 0, 'Search alone uses the search clear button.');
     await button('清除搜索').click();
     assert.equal(await button('重置视图').count(), 0);
-    await button('排序 耗时 ms').click();
+    await button('排序 延迟（ms）').click();
+    if (width === 1440) {
+      const filter = await filters.boundingBox();
+      const reset = await button('重置视图').boundingBox();
+      assert.ok(filter && reset && Math.abs(filter.y - reset.y) <= 1 && reset.x > filter.x);
+    }
     assert.equal(
       await frame.locator('[data-row-index]').first().getAttribute('data-row-index'),
       '4',

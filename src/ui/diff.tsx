@@ -80,7 +80,7 @@ export type DiffViewProps<TRef = JsonValue> = {
   newPath?: string;
   oldRevision?: string;
   newRevision?: string;
-  /** Initial word wrapping; users can toggle it. Defaults to false. */
+  /** Initial word wrapping; users can toggle it. Defaults to true. */
   defaultWrap?: boolean;
   /** Initial comparison mode. Defaults to auto. */
   defaultMode?: DiffViewMode;
@@ -116,7 +116,7 @@ function StringDiffView<TRef>({
   newPath,
   oldRevision,
   newRevision,
-  defaultWrap = false,
+  defaultWrap = true,
   defaultMode = 'auto',
   onModeChange,
   defaultExpanded = true,

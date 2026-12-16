@@ -81,7 +81,7 @@ function DataTable({
   const activeFilters = params.columns.filter(
     (column) => Object.hasOwn(view.filters, column.key) && view.filters[column.key].length > 0,
   );
-  const hasView = !!view.search || activeFilters.length > 0 || !!view.sort;
+  const canResetView = activeFilters.length > 0 || view.sort !== null;
   function removeFilter(key: string) {
     const filters = { ...view.filters };
     delete filters[key];
@@ -149,9 +149,14 @@ function DataTable({
               ))}
             </PopoverContent>
           </Popover>
+          {canResetView && (
+            <Button type="button" variant="ghost" onClick={() => update(initialView)}>
+              {t('重置视图')}
+            </Button>
+          )}
         </div>
       </div>
-      {hasView && (
+      {activeFilters.length > 0 && (
         <div className="flex flex-wrap items-center gap-2" aria-label={t('当前视图条件')}>
           {activeFilters.map((column) => (
             <Button
@@ -169,9 +174,6 @@ function DataTable({
               <X className="size-4" />
             </Button>
           ))}
-          <Button type="button" size="xs" variant="ghost" onClick={() => update(initialView)}>
-            {t('重置视图')}
-          </Button>
         </div>
       )}
       <div className="min-w-0 overflow-hidden rounded-md border">
@@ -193,7 +195,7 @@ function DataTable({
                   className={`h-10 px-3 py-1 whitespace-normal ${column.type === 'number' ? 'w-px min-w-28 text-right' : column.type === 'boolean' ? 'w-px min-w-28' : 'min-w-40'}`}
                 >
                   <div
-                    className={`flex items-center gap-1 ${column.type === 'number' ? 'justify-end' : ''}`}
+                    className={`flex items-center gap-1 ${column.type === 'number' ? 'ml-auto w-max max-w-44 justify-end' : column.type === 'boolean' ? 'w-max max-w-44' : ''}`}
                   >
                     <AnnotationText<TableRef>
                       target={{ kind: 'header', columnKey: column.key }}

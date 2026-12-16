@@ -156,11 +156,22 @@ try {
   await mixedFrame.locator('[data-tree-item="file:1"]').waitFor();
   assert.equal(await mixedFrame.locator('[data-tree-item^="directory:"]').count(), 2);
   assert.equal(await mixedDirectory.getAttribute('aria-expanded'), 'true');
-  assert.equal(await mixedDirectory.getAttribute('title'), 'docs · 3');
-  assert.equal(
-    await mixedFrame.locator(`[data-tree-item="directory:${root}"]`).getAttribute('title'),
-    `${root} · 4`,
-  );
+  assert.equal(await mixedDirectory.getAttribute('aria-description'), 'docs · 3');
+  const mixedRoot = mixedFrame.locator(`[data-tree-item="directory:${root}"]`);
+  assert.equal(await mixedRoot.getAttribute('aria-description'), `${root} · 4`);
+  const mixedFile = mixedFrame.locator('[data-tree-item="file:1"]');
+  for (const [item, hint] of [
+    [mixedRoot, `${root} · 4`],
+    [mixedFile, './notes.md'],
+  ]) {
+    assert.equal(await item.getAttribute('title'), null);
+    await item.locator('[data-slot="tooltip-trigger"]').hover();
+    const tooltip = mixedFrame.locator('[data-slot="tooltip-content"]').filter({ hasText: hint });
+    await tooltip.waitFor();
+    assert.equal(await tooltip.textContent(), hint);
+    await mixedFrame.getByRole('textbox', { name: '搜索文件', exact: true }).hover();
+    await tooltip.waitFor({ state: 'hidden' });
+  }
   const mixedChildren = await mixedDirectory.getAttribute('aria-controls');
   assert.ok(mixedChildren);
   assert.deepEqual(
@@ -248,7 +259,7 @@ try {
       .evaluateAll((elements) => elements.map((element) => element.getAttribute('aria-label'))),
     ['按目录分组', '全部展开', '全部折叠'],
   );
-  assert.equal(await directory.getAttribute('title'), 'docs · 2');
+  assert.equal(await directory.getAttribute('aria-description'), 'docs · 2');
   assert.equal(await directory.locator('span').last().textContent(), '2');
   await directory.click();
   assert.equal(await directory.getAttribute('aria-expanded'), 'false');
@@ -265,11 +276,11 @@ try {
   await row(0).waitFor();
   assert.equal(await row(1).count(), 0);
   await group.click();
-  assert.equal(await directory.getAttribute('title'), 'docs · 1');
+  assert.equal(await directory.getAttribute('aria-description'), 'docs · 1');
   await row(0).waitFor();
   assert.equal(await collapse.isDisabled(), true);
   await search.fill('');
-  assert.equal(await directory.getAttribute('title'), 'docs · 2');
+  assert.equal(await directory.getAttribute('aria-description'), 'docs · 2');
   assert.equal(await directory.getAttribute('aria-expanded'), 'false');
   await row(0).waitFor({ state: 'hidden' });
   assert.equal(await path.textContent(), files[1]);

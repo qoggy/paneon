@@ -22,6 +22,15 @@ try {
   );
   const source =
     '\uFEFF---\r\nname: "发布中文🙂"\r\nversion: 900719925474099312345\r\nitems:\r\n  - first\r\n  - second\r\n---\r\n\r\n# 正文标题\r\n\r\n**正文中文🙂** and repeated text.\r\n';
+  const longYaml = [
+    '---',
+    'name: visible-field',
+    ...Array.from({ length: 12 }, (_, index) => `field_${index}: value`),
+    'last: hidden-field',
+    '---',
+    '',
+    '# Long YAML body',
+  ].join('\n');
   const entry = join(root, 'panel.tsx');
   await writeFile(
     entry,
@@ -29,8 +38,8 @@ try {
 import {agent,annotationValueSchema,definePanel,z} from '@qoggy/paneon/sdk';
 import {Button,Markdown,Page,usePageAnnotations} from '@qoggy/paneon/ui';
 import {useState} from 'react';
-const source=${JSON.stringify(source)}, examples=${JSON.stringify(examples)};
-function Panel(){const [example,setExample]=useState(-1);usePageAnnotations({onSubmit:value=>agent.emit('annotations',value)});return <Page title="Frontmatter acceptance"><div data-testid="annotated"><Markdown annotationTarget="document">{source}</Markdown></div><Button onClick={()=>setExample(value=>(value+1)%examples.length)}>Next YAML case</Button><output data-case-index={example}>{example < 0 ? 'No case' : examples[example].id}</output>{example>=0&&<div data-testid="case"><Markdown>{examples[example].source}</Markdown></div>}<div data-testid="off"><Markdown frontmatter="off">{source}</Markdown></div></Page>}
+const source=${JSON.stringify(source)}, examples=${JSON.stringify(examples)}, longYaml=${JSON.stringify(longYaml)};
+function Panel(){const [example,setExample]=useState(-1);usePageAnnotations({onSubmit:value=>agent.emit('annotations',value)});return <Page title="Frontmatter acceptance"><div data-testid="annotated"><Markdown annotationTarget="document">{source}</Markdown></div><Button onClick={()=>setExample(value=>(value+1)%examples.length)}>Next YAML case</Button><output data-case-index={example}>{example < 0 ? 'No case' : examples[example].id}</output>{example>=0&&<div data-testid="case"><Markdown>{examples[example].source}</Markdown></div>}<div data-testid="off"><Markdown frontmatter="off">{source}</Markdown></div><div data-testid="short"><Markdown>{'---\\nname: short\\n---\\n\\n# Short YAML body'}</Markdown></div><div data-testid="long"><Markdown annotationTarget="long">{longYaml}</Markdown></div></Page>}
 export default definePanel({id:'frontmatter-acceptance',requires:{paneon:'${PACKAGE_VERSION}'},input:z.object({}),render:Panel});`,
   );
   service = await startServer(join(root, 'runtime'));
@@ -56,6 +65,7 @@ export default definePanel({id:'frontmatter-acceptance',requires:{paneon:'${PACK
   assert.match(await metadata.textContent(), /发布中文🙂/);
   assert.match(await metadata.textContent(), /900719925474099312345/);
   assert.equal(await metadata.locator('li').count(), 2);
+  assert.equal(await document.getByRole('button', { name: 'Show all', exact: true }).count(), 0);
   await document.getByRole('heading', { name: '正文标题', exact: true }).waitFor();
   assert.equal(await frame.getByTestId('off').locator('[data-markdown-frontmatter]').count(), 0);
   const save = async (selector, quote, comment) => {
@@ -195,10 +205,88 @@ export default definePanel({id:'frontmatter-acceptance',requires:{paneon:'${PACK
     assert.equal(await rendered.locator('script').count(), 0, example.id);
     if (example.expected === 'error') assert.match(await rendered.textContent(), /./, example.id);
   }
+  const short = frame.getByTestId('short');
+  assert.equal(await short.getByRole('button', { name: 'Show all', exact: true }).count(), 0);
+  const long = frame.getByTestId('long');
+  const yaml = long.getByRole('region', { name: 'YAML metadata' });
+  const expand = yaml.getByRole('button', { name: 'Show all', exact: true });
+  const collapse = yaml.getByRole('button', { name: 'Show less', exact: true });
+  await expand.waitFor();
+  const clip = long.locator('[data-yaml-viewport]');
+  const visibleField = yaml.getByText('visible-field', { exact: true });
+  const hiddenField = yaml.getByText('hidden-field', { exact: true });
+  const previewHeight = (await clip.boundingBox()).height;
+  assert.ok(previewHeight > 0 && previewHeight <= 160);
+  assert.equal(
+    await clip.evaluate((element) => {
+      const { bottom } = element.getBoundingClientRect();
+      const range = element.ownerDocument.createRange();
+      return [...element.querySelectorAll('[data-source-leaf]')].some((leaf) => {
+        range.selectNodeContents(leaf);
+        return [...range.getClientRects()].some(
+          (rect) => rect.top < bottom && rect.bottom > bottom,
+        );
+      });
+    }),
+    false,
+    'The preview stops between text lines',
+  );
+  assert.ok((await visibleField.boundingBox()).y < (await expand.boundingBox()).y);
+  assert.ok((await hiddenField.boundingBox()).y > (await expand.boundingBox()).y);
+  assert.ok((await long.getByRole('heading').boundingBox()).y - (await clip.boundingBox()).y < 250);
+  assert.equal(
+    await expand.evaluate((element) => getComputedStyle(element).borderTopColor),
+    'rgba(0, 0, 0, 0)',
+  );
+  const inspectToggle = (button) =>
+    button.evaluate(async (element) => {
+      await Promise.allSettled(element.getAnimations().map((animation) => animation.finished));
+      const { backgroundColor, color } = getComputedStyle(element);
+      const icon = element.querySelector('[data-icon="inline-end"]').getBoundingClientRect();
+      const text = element.ownerDocument.createRange();
+      text.selectNode(element.firstChild);
+      const label = text.getBoundingClientRect();
+      const offset = Math.abs(icon.y + icon.height / 2 - label.y - label.height / 2);
+      return { backgroundColor, color, offset };
+    });
+  await page.mouse.move(0, 0);
+  const collapsedRest = await inspectToggle(expand);
+  assert.equal(collapsedRest.backgroundColor, 'rgba(0, 0, 0, 0)');
+  await expand.hover();
+  const collapsedHover = await inspectToggle(expand);
+  assert.notEqual(collapsedHover.backgroundColor, 'rgba(0, 0, 0, 0)');
+  assert.ok(collapsedHover.offset < 1);
+  await expand.press('Enter');
+  await collapse.waitFor();
+  await page.mouse.move(0, 0);
+  const expandedRest = await inspectToggle(collapse);
+  assert.equal(expandedRest.backgroundColor, collapsedRest.backgroundColor);
+  assert.equal(expandedRest.color, collapsedRest.color);
+  await collapse.hover();
+  const expandedHover = await inspectToggle(collapse);
+  assert.equal(expandedHover.backgroundColor, collapsedHover.backgroundColor);
+  assert.equal(expandedHover.color, collapsedHover.color);
+  assert.ok(expandedHover.offset < 1);
+  await page.mouse.move(0, 0);
+  assert.equal((await inspectToggle(collapse)).backgroundColor, expandedRest.backgroundColor);
+  assert.ok((await hiddenField.boundingBox()).y < (await collapse.boundingBox()).y);
+  const hiddenText = '[data-testid="long"] .yaml-entry:last-child dd [data-source-leaf]';
+  await save(hiddenText, 'hidden-field', 'Located inside expanded YAML');
+  await collapse.click();
+  await expand.waitFor();
+  assert.equal((await clip.boundingBox()).height, previewHeight);
+  await assertAnnotationEditorOpensAfterLocate(frame, hiddenText, async () => {
+    await openAnnotationDirectory(frame);
+    await frame.getByRole('button', { name: 'Edit annotation 3', exact: true }).click();
+  });
+  assert.equal(await editInput.inputValue(), 'Located inside expanded YAML');
+  assert.ok((await clip.boundingBox()).height > previewHeight);
+  await editInput.press('Escape');
+  assert.equal(await collapse.getAttribute('aria-expanded'), 'true');
   assert.ok(warnings.some((warning) => warning.includes('Invalid YAML frontmatter:')));
   assert.deepEqual(errors, []);
   console.log(
-    `Markdown frontmatter passed: ${examples.length} shared YAML cases, exact BOM/CRLF/Unicode annotation coordinates, explicit submit/correction, locate, literal invalid YAML and frontmatter=off.`,
+    `Markdown frontmatter passed: ${examples.length} shared YAML cases, exact BOM/CRLF/Unicode annotation coordinates, explicit submit/correction, long YAML preview and annotation reveal, literal invalid YAML and frontmatter=off.`,
   );
 } finally {
   await browser?.close();

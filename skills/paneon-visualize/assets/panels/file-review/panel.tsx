@@ -399,6 +399,10 @@ function FileReviewPanel() {
   }, [state, view]);
   const count = (node: Parameters<typeof visibleFileCount>[0]) =>
     visibleFileCount(node, (index) => matches(index, search));
+  const itemHint = (node: FileNode, link: SymbolicLink | undefined) => {
+    if (link) return linkHint(link);
+    return node.fileIndex === undefined ? `${node.name} · ${count(node)}` : files[node.fileIndex];
+  };
   const hasBranches = roots.some((node) => node.nodes !== undefined);
   const content = hasPreview ? (
     <Tabs
@@ -594,13 +598,8 @@ function FileReviewPanel() {
             return {
               ...presentation,
               className: `gap-1.5 ${presentation.className} ${link?.kind === 'unavailable' ? 'text-destructive' : ''}`,
-              title: link
-                ? undefined
-                : node.fileIndex === undefined
-                  ? `${node.name} · ${count(node)}`
-                  : files[node.fileIndex],
               'data-symlink': link?.kind,
-              'aria-description': link ? linkHint(link) : undefined,
+              'aria-description': itemHint(node, link),
             };
           }}
           renderItemContent={(node, state) => {
@@ -625,16 +624,14 @@ function FileReviewPanel() {
             );
             return (
               <>
-                {link ? (
-                  <Tooltip>
-                    <TooltipTrigger render={<span className="inline-flex max-w-full min-w-0" />}>
-                      {label}
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">{linkHint(link)}</TooltipContent>
-                  </Tooltip>
-                ) : (
-                  label
-                )}
+                <Tooltip>
+                  <TooltipTrigger render={<span className="inline-flex max-w-full min-w-0" />}>
+                    {label}
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" className="wrap-anywhere">
+                    {itemHint(node, link)}
+                  </TooltipContent>
+                </Tooltip>
                 {!grouped &&
                   node.fileIndex !== undefined &&
                   files[node.fileIndex].includes('/') && (

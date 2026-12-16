@@ -14,7 +14,7 @@ import { CodeBlockContent } from './code-block-primitives';
 import { CodeSource } from './code-source';
 import { markdownCodeText } from './code-highlighting';
 import { MarkdownCode } from './markdown-code';
-import { MarkdownCodeRevealContext } from './markdown-code-reveal';
+import { MarkdownRevealContext } from './markdown-reveal';
 import { useCodeFolding } from './use-code-folding';
 import { useCodeReveal } from './use-code-reveal';
 
@@ -51,7 +51,7 @@ export function MarkdownCodeBlock({
   const source = useMemo(() => defaultCode(content), [content]);
   const folding = useCodeFolding(source ? code : '', language, true);
   const { model, folded, toggle, actions } = folding;
-  const scope = useContext(MarkdownCodeRevealContext);
+  const scope = useContext(MarkdownRevealContext);
   const { reveal, rendered } = useCodeReveal(folding, source?.offsets);
   const hasFolds = Boolean(actions);
   useLayoutEffect(() => {

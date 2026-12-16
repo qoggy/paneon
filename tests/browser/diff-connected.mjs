@@ -43,7 +43,7 @@ try {
         <div data-test-host className={bounded ? 'flex h-[36rem] flex-col border' : 'border'}>
           <DiffView key={String(bounded)} ref={diff} oldText={oldText} newText={newText}
             oldPath="source.ts" newPath="source.ts" annotationTargets={{old:'old',new:'new'}}
-            layout={bounded ? 'bounded' : 'document'} />
+            layout={bounded ? 'bounded' : 'document'} defaultWrap={false} />
         </div></>;
     }
     export default definePanel({id:'diff-connected', requires:{paneon:'${PACKAGE_VERSION}'}, input:z.object({}), render:Panel});

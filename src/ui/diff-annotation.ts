@@ -66,7 +66,7 @@ export function diffVerticalViewport(element: HTMLElement): HTMLElement | null {
 }
 
 /** Use the shared scroll track when the source columns have different heights. */
-export function revealDiffElement(element: HTMLElement) {
+export function revealDiffElement(element: HTMLElement, fragment?: DOMRectReadOnly) {
   const viewport = diffVerticalViewport(element);
   if (!viewport) return;
   const clip =
@@ -77,13 +77,20 @@ export function revealDiffElement(element: HTMLElement) {
   const inset = header && viewport.contains(header) ? header.getBoundingClientRect().height : 0;
   const row = element.closest<HTMLElement>('[data-diff-track-top]');
   const split = row?.closest('[data-diff-split]');
-  const bounds =
-    row && split
-      ? {
-          top: split.getBoundingClientRect().top + Number(row.dataset.diffTrackTop),
-          height: Number(row.dataset.diffTrackBottom) - Number(row.dataset.diffTrackTop),
-        }
-      : element.getBoundingClientRect();
+  let bounds: Pick<DOMRectReadOnly, 'top' | 'height'> = fragment ?? element.getBoundingClientRect();
+  if (row && split) {
+    const start = Number(row.dataset.diffTrackTop);
+    const top = split.getBoundingClientRect().top + start;
+    const height = Number(row.dataset.diffTrackBottom) - start;
+    if (fragment) {
+      // Map the wrapped text fragment from its source row to the shared track.
+      const source = row.getBoundingClientRect();
+      const scale = height / source.height;
+      bounds = { top: top + (fragment.top - source.top) * scale, height: fragment.height * scale };
+    } else {
+      bounds = { top, height };
+    }
+  }
   viewport.scrollTop +=
     bounds.top -
     clip.top -
@@ -100,7 +107,7 @@ export function revealDiffLocation(root: HTMLElement, model: DiffModel, location
       : location.kind === 'hunk'
         ? root.querySelector<HTMLElement>(`[data-diff-hunk="${location.index}"]`)
         : ranges[0]?.startContainer.parentElement;
-  if (first) revealDiffElement(first);
+  if (first) revealDiffElement(first, ranges[0]?.getClientRects()[0]);
   // Run after the public controller's default highlight. Separate ranges avoid
   // highlighting the opposite column between consecutive same-side rows.
   let highlight: Highlight | undefined;
@@ -113,13 +120,17 @@ export function revealDiffLocation(root: HTMLElement, model: DiffModel, location
     const ranges = diffLocationRanges(root, model, location);
     // A source span can be wider than its pane: reveal the selected fragment,
     // rather than merely scrolling the whole line's start into view.
-    const viewport =
-      ranges[0]?.startContainer.parentElement?.closest<HTMLElement>('[data-diff-scroll]');
-    const bounds = ranges[0]?.getBoundingClientRect();
-    if (shouldReveal && viewport && bounds) {
-      const clip = viewport.getBoundingClientRect();
-      if (bounds.left < clip.left || bounds.right > clip.right)
-        viewport.scrollLeft += bounds.left - clip.left - 16;
+    const range = ranges[0];
+    const source = range?.startContainer.parentElement;
+    if (shouldReveal && source && range) {
+      if (root.dataset.wrap === 'true') revealDiffElement(source, range.getClientRects()[0]);
+      const viewport = source.closest<HTMLElement>('[data-diff-scroll]');
+      if (viewport) {
+        const bounds = range.getBoundingClientRect();
+        const clip = viewport.getBoundingClientRect();
+        if (bounds.left < clip.left || bounds.right > clip.right)
+          viewport.scrollLeft += bounds.left - clip.left - 16;
+      }
     }
     if (shouldReveal) document.getSelection()?.removeAllRanges();
     shouldReveal = false;

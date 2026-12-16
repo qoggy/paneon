@@ -123,6 +123,10 @@ try {
     }));
   await wrap.waitFor();
   await reference.waitFor();
+  assert.equal(await wrap.getAttribute('aria-pressed'), 'true', 'DiffView starts wrapped.');
+  await assertFits();
+  await wrap.click();
+  await page.mouse.move(0, 0);
   assert.equal(await wrap.getAttribute('aria-pressed'), 'false');
   assert.equal(
     await reference.getAttribute('aria-pressed'),

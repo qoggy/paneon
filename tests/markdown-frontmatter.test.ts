@@ -171,7 +171,7 @@ void test('body GFM positions continue to address the complete BOM/CRLF source',
   assert.equal(source.slice(offsets[0], offsets.at(-1)), 'repeat');
 });
 
-void test('public Markdown frontmatter adds no generated copy or controls of its own', async () => {
+void test('server-rendered Markdown frontmatter contains only the source metadata before measurement', async () => {
   const directory = await mkdtemp(join(process.cwd(), 'node_modules/.markdown-frontmatter-test-'));
   try {
     const output = await build({

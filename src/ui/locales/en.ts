@@ -1,5 +1,8 @@
 const en = {
   'On this page': 'On this page',
+  'YAML metadata': 'YAML metadata',
+  'Expand YAML': 'Show all',
+  'Collapse YAML': 'Show less',
   breadcrumb: 'Breadcrumb',
   More: 'More',
   'Copy code': 'Copy code',

@@ -414,7 +414,7 @@ export function ChangedFileTree({
                   render={
                     <Button
                       variant="ghost"
-                      className="h-7 w-full justify-start gap-1 px-1 text-xs"
+                      className="h-7 w-full justify-start gap-1 px-1 text-xs aria-expanded:not-hover:bg-transparent"
                       data-file-area={area}
                     >
                       <TreeIcon kind={open ? 'down' : 'right'} />

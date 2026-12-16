@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { CSSProperties, ReactNode, Ref } from 'react';
+import type { ComponentProps, CSSProperties, ReactElement, ReactNode, Ref } from 'react';
 import { Button } from './button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
 import { cn } from './utils';
@@ -44,6 +44,8 @@ export type TreeProps<T> = {
   /** Display content only; row events and expansion remain owned by Tree. */
   renderItemContent?: (item: T, state: TreeItemState) => ReactNode;
   getItemPresentation?: (item: T, state: TreeItemState) => TreeItemPresentation;
+  /** Compose around the existing leaf button, for example to attach a context menu. */
+  wrapLeafRow?: (item: T, row: ReactElement<ComponentProps<'button'>>) => ReactNode;
   /** Defaults to leaves only. Does not disable focus, expansion or action. */
   isItemSelectable?: (item: T) => boolean;
   selectedId?: string | null;
@@ -88,6 +90,7 @@ export function Tree<T>({
   getItemChildren,
   renderItemContent,
   getItemPresentation,
+  wrapLeafRow,
   isItemSelectable,
   selectedId,
   defaultSelectedId = null,
@@ -317,6 +320,7 @@ export function Tree<T>({
             aria-label={getItemLabel(node.item)}
             className={cn(
               'h-7 w-full min-w-0 justify-start gap-1 px-2 text-left text-xs',
+              isBranch && !state.selected && 'aria-expanded:not-hover:bg-transparent',
               rowClass,
             )}
             style={{ paddingLeft: (isBranch ? 4 : 8) + (node.level - 1) * 12, ...style }}
@@ -365,7 +369,7 @@ export function Tree<T>({
             <CollapsibleContent>{open && renderNodes(node.children ?? [])}</CollapsibleContent>
           </Collapsible>
         ) : (
-          <Fragment key={id}>{row}</Fragment>
+          <Fragment key={id}>{wrapLeafRow ? wrapLeafRow(node.item, row) : row}</Fragment>
         );
       });
   }

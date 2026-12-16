@@ -203,10 +203,10 @@ function FormPanel() {
                     </div>
                   )}
                   {field.type === 'radio' && (
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <div className="flex min-w-0 items-center gap-3">
                       <RadioGroup
                         {...props}
-                        className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3"
+                        className="flex w-fit min-w-0 flex-wrap items-center gap-x-6 gap-y-3"
                         tabIndex={-1}
                         value={String(value)}
                         onValueChange={(selected) => update(field.name, selected)}

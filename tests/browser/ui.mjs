@@ -125,6 +125,23 @@ try {
   const visible = async (locator) => {
     await locator.waitFor({ state: 'visible' });
   };
+  const assertColor = async (locator, property, token, label) => {
+    assert.equal(
+      await locator.evaluate(
+        (el, { property, token }) => {
+          const probe = el.ownerDocument.createElement('span');
+          probe.style[property] = `var(${token})`;
+          el.append(probe);
+          const matches = getComputedStyle(el)[property] === getComputedStyle(probe)[property];
+          probe.remove();
+          return matches;
+        },
+        { property, token },
+      ),
+      true,
+      label,
+    );
+  };
   await visible(f.getByRole('heading', { name: 'Component gallery', exact: true }));
   await f.getByLabel('Name', { exact: true }).fill('Ada');
   assert.equal(await f.getByLabel('Name', { exact: true }).inputValue(), 'Ada');
@@ -142,6 +159,12 @@ try {
   assert.equal(await f.getByRole('checkbox', { name: 'Disabled checkbox' }).isDisabled(), true);
   assert.equal(await f.getByRole('switch', { name: 'Disabled switch' }).isDisabled(), true);
   await f.getByRole('combobox').click();
+  await assertColor(
+    f.locator('[data-slot="select-content"]'),
+    'backgroundColor',
+    '--popover',
+    'Select uses the Nova popup background.',
+  );
   await f.getByRole('option', { name: 'Staging', exact: true }).click();
   assert.match(await f.getByRole('combobox').textContent(), /Staging/);
   await f.getByRole('radio', { name: 'Second option' }).check();
@@ -197,6 +220,12 @@ try {
       'The earlier checkbox selection must still be set before the menu toggles it.',
     );
     await f.getByRole('button', { name: 'Open actions menu' }).click();
+    await assertColor(
+      f.locator('[data-slot="dropdown-menu-content"]'),
+      'backgroundColor',
+      '--popover',
+      'Dropdown menus use the Nova popup background.',
+    );
     assert.equal(
       await f.getByRole('menuitem', { name: 'Unavailable action' }).getAttribute('data-disabled'),
       '',
@@ -279,8 +308,22 @@ try {
       .locator('[data-slot="button"]')
       .first()
       .evaluate((el) => getComputedStyle(el).borderRadius),
-    '8px',
+    '10px',
   );
+  assert.deepEqual(
+    await f.getByRole('button', { name: 'Small button', exact: true }).evaluate((el) => {
+      const { backgroundColor, fontSize, height } = getComputedStyle(el);
+      return { backgroundColor, fontSize, height };
+    }),
+    { backgroundColor: 'rgba(0, 0, 0, 0)', fontSize: '12.8px', height: '28px' },
+  );
+  for (const [name, property, token] of [
+    ['Outline button', 'backgroundColor', '--background'],
+    ['Secondary button', 'backgroundColor', '--secondary'],
+    ['Destructive button', 'color', '--destructive'],
+  ]) {
+    await assertColor(f.getByRole('button', { name, exact: true }), property, token, name);
+  }
   await f.getByRole('tab', { name: 'Controlled two', exact: true }).click();
   await visible(f.getByText('Controlled second panel', { exact: true }));
   await f.getByRole('checkbox', { name: 'Uncontrolled checkbox' }).press('Space');

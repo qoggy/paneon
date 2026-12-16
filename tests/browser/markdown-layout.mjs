@@ -22,7 +22,7 @@ function Panel() {
   const [count, setCount] = useState(1);
   const [outline, setOutline] = useState<MarkdownProps['outline']>();
   usePageAnnotations({ onSubmit: () => Promise.resolve() });
-  const source = count === 0 ? 'Introduction.' : '# Introduction\\n\\nIntroduction.' + (count === 2 ? '\\n\\n## Details\\n\\nDetails.' : '');
+  const source = count === 0 ? 'Introduction.' : '# Introduction\\n\\nIntroduction.' + (count === 2 ? '\\n\\n## Details\\n\\nDetails.\\n\\n### Example\\n\\nExample.' : '');
   return <Page>
     <Markdown className="layout-introduction" outline={outline} annotationTarget="introduction">{source}</Markdown>
     <Tabs defaultValue="first">
@@ -137,6 +137,36 @@ export default definePanel({ id: 'markdown-layout', requires: { paneon: '${PACKA
         assert.equal(await popup.isVisible(), true);
         await popup.press('Escape');
         await popup.waitFor({ state: 'hidden' });
+      } else if (outlineMode === 'sidebar') {
+        const sidebar = markdown.locator('[data-toc-sidebar]');
+        const hoverColors = new Map();
+        for (const label of ['Introduction', 'Details', 'Example']) {
+          const item = sidebar.locator('[data-tree-item]').filter({ hasText: label });
+          await page.mouse.move(0, 0);
+          assert.equal(
+            await item.evaluate((element) => getComputedStyle(element).backgroundColor),
+            'rgba(0, 0, 0, 0)',
+          );
+          await item.hover();
+          await inner.waitForFunction((name) => {
+            const row = [...document.querySelectorAll('[data-toc-sidebar] [data-tree-item]')].find(
+              (element) => element.getAttribute('aria-label') === name,
+            );
+            return (
+              row?.matches(':hover') && getComputedStyle(row).backgroundColor !== 'rgba(0, 0, 0, 0)'
+            );
+          }, label);
+          const style = await item.evaluate(async (element) => {
+            await Promise.allSettled(
+              element.getAnimations().map((animation) => animation.finished),
+            );
+            const { color, fontWeight } = getComputedStyle(element);
+            return { color, fontWeight };
+          });
+          assert.equal(style.fontWeight, '400');
+          hoverColors.set(label, style.color);
+        }
+        assert.equal(hoverColors.get('Details'), hoverColors.get('Example'));
       }
     }
     assert.deepEqual(errors, []);

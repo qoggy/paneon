@@ -50,7 +50,7 @@ try {
         <Button onClick={() => setShort(true)}>Short source</Button>
         <Button onClick={() => setSwapped(!swapped)}>Swap sources</Button>
         <div data-test-host className={bounded ? 'flex h-[36rem] flex-col border' : 'border'}>
-          <DiffView layout={bounded ? 'bounded' : 'document'}
+          <DiffView layout={bounded ? 'bounded' : 'document'} defaultWrap={false}
             oldPath="source.ts" newPath="source.ts"
             oldText={swapped ? after : before} newText={swapped ? before : after} />
         </div></>;

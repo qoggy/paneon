@@ -1,20 +1,23 @@
 import { useLocale } from '../../shared/i18n';
-import { useState } from 'react';
-import {
-  Button,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  Input,
-} from '@qoggy/paneon/ui';
-import { TreeIcon } from './file-icons.tsx';
+import { cloneElement, useMemo, useState } from 'react';
+import { Button, Input, Tree } from '@qoggy/paneon/ui';
 import type { HistoryRef } from './git.ts';
 import { RevisionContextMenu } from './revision-context-menu.tsx';
 
 type Node = { name: string; path: string; children: Map<string, Node>; entry?: HistoryRef };
-const mainlineNode = (node: Node): boolean =>
-  !!node.entry?.mainline || [...node.children.values()].some(mainlineNode);
-function branchTree(refs: HistoryRef[]) {
+type BranchItem = Omit<Node, 'children'> & { id: string; children?: BranchItem[] };
+const branchKinds = ['branch', 'remote', 'tag'] as const;
+const matchesRef = (entry: HistoryRef, term: string) =>
+  entry.name.toLocaleLowerCase().includes(term);
+const isCurrentRef = (entry: HistoryRef | undefined, currentBranch?: string) =>
+  entry?.kind === 'branch' && entry.name === currentBranch;
+
+function branchTree(
+  refs: HistoryRef[],
+  kind: HistoryRef['kind'],
+  currentBranch: string | undefined,
+  term: string,
+) {
   const root: Node = { name: '', path: '', children: new Map() };
   for (const entry of [...refs].sort((a, b) => a.name.localeCompare(b.name))) {
     let parent = root;
@@ -28,7 +31,26 @@ function branchTree(refs: HistoryRef[]) {
     }
     parent.entry = entry;
   }
-  return root.children;
+  const directories: string[] = [];
+  const hasMainline = (node: Node): boolean =>
+    (node.entry?.mainline && matchesRef(node.entry, term)) ||
+    [...node.children.values()].some(hasMainline);
+  function order(nodes: Map<string, Node>): BranchItem[] {
+    return [...nodes.values()]
+      .sort(
+        (a, b) =>
+          Number(isCurrentRef(b.entry, currentBranch)) -
+            Number(isCurrentRef(a.entry, currentBranch)) ||
+          Number(hasMainline(b)) - Number(hasMainline(a)),
+      )
+      .map(({ children, ...node }) => {
+        if (node.entry) return { ...node, id: node.entry.ref };
+        const id = `${kind}:${node.path}`;
+        directories.push(id);
+        return { ...node, id, children: order(children) };
+      });
+  }
+  return { items: order(root.children), directories };
 }
 function RefIcon({
   tag = false,
@@ -91,94 +113,16 @@ export function Branches({
   const [filter, setFilter] = useState('');
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const needle = filter.trim().toLocaleLowerCase();
-  const matches = refs.filter((entry) => entry.name.toLocaleLowerCase().includes(needle));
-  const currentNode = (node: Node) =>
-    node.entry?.kind === 'branch' && node.entry.name === currentBranch;
-  function render(nodes: Map<string, Node>, kind: HistoryRef['kind'], depth = 0) {
-    return [...nodes.values()]
-      .sort(
-        (a, b) =>
-          Number(currentNode(b)) - Number(currentNode(a)) ||
-          Number(mainlineNode(b)) - Number(mainlineNode(a)),
-      )
-      .map((node) => {
-        if (node.entry) {
-          const entry = node.entry;
-          const active = selected === entry.ref || selected === entry.name;
-          const current = currentNode(node);
-          return (
-            <RevisionContextMenu
-              key={entry.ref}
-              revision={entry.ref}
-              onCompare={onCompare}
-              onCheckout={!current && onCheckout ? () => onCheckout(entry) : undefined}
-            >
-              <Button
-                variant={active ? 'secondary' : 'ghost'}
-                aria-label={`${{ branch: t('本地分支'), remote: t('远程分支'), tag: t('标签') }[kind]} ${entry.name}`}
-                aria-pressed={active}
-                title={`${entry.name}${current ? t(' · 当前分支') : ''}`}
-                aria-description={
-                  [entry.mainline && t('主干分支'), current && t('当前分支')]
-                    .filter(Boolean)
-                    .join(' · ') || undefined
-                }
-                data-mainline={entry.mainline || undefined}
-                data-current-branch={current || undefined}
-                data-history-ref={entry.ref}
-                className="h-7 w-full min-w-0 justify-start gap-1.5 px-2 text-xs font-normal"
-                style={{ paddingLeft: 8 + depth * 12 }}
-                onClick={() => onSelect(entry.ref)}
-                onContextMenu={() => onSelect(entry.ref)}
-                onDoubleClick={() => onOpen?.(entry.ref)}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter' || !onOpen) return;
-                  event.preventDefault();
-                  onSelect(entry.ref);
-                  onOpen(entry.ref);
-                }}
-              >
-                <RefIcon tag={kind === 'tag'} mainline={entry.mainline} current={current} />
-                <span className="min-w-0 truncate">{node.name}</span>
-              </Button>
-            </RevisionContextMenu>
-          );
-        }
-        const key = `${kind}:${node.path}`;
-        const open = !!needle || !collapsed.has(key);
-        return (
-          <Collapsible
-            key={key}
-            open={open}
-            onOpenChange={(expanded) =>
-              setCollapsed((previous) => {
-                const next = new Set(previous);
-                if (expanded) next.delete(key);
-                else next.add(key);
-                return next;
-              })
-            }
-          >
-            <CollapsibleTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  aria-label={t('Branch directory {path}', { path: node.path.slice(1) })}
-                  className="h-7 w-full min-w-0 justify-start gap-1.5 px-2 text-xs font-normal"
-                  style={{ paddingLeft: 8 + depth * 12 }}
-                >
-                  <TreeIcon kind={open ? 'down' : 'right'} />
-                  <span className="min-w-0 truncate">{node.name}</span>
-                </Button>
-              }
-            />
-            <CollapsibleContent>
-              {open && render(node.children, kind, depth + 1)}
-            </CollapsibleContent>
-          </Collapsible>
-        );
-      });
-  }
+  const groups = useMemo(
+    () =>
+      branchKinds.flatMap((kind) => {
+        const entries = refs.filter((entry) => entry.kind === kind);
+        if (!entries.some((entry) => matchesRef(entry, needle))) return [];
+        return [{ kind, entries, ...branchTree(entries, kind, currentBranch, needle) }];
+      }),
+    [refs, currentBranch, needle],
+  );
+  const groupLabels = { branch: t('本地分支'), remote: t('远程分支'), tag: t('标签') };
   return (
     <aside
       aria-label={t('历史分支')}
@@ -213,22 +157,87 @@ export function Branches({
             {headLabel}
           </Button>
         </RevisionContextMenu>
-        {(['branch', 'remote', 'tag'] as const).map((kind) => {
-          const entries = matches.filter((entry) => entry.kind === kind);
-          if (!entries.length) return null;
-          return (
-            <section
-              key={kind}
-              aria-label={{ branch: t('本地分支'), remote: t('远程分支'), tag: t('标签') }[kind]}
-            >
-              <h2 className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
-                {{ branch: t('本地'), remote: t('远程'), tag: t('标签') }[kind]}
-              </h2>
-              {render(branchTree(entries), kind)}
-            </section>
-          );
-        })}
-        {needle && !matches.length && (
+        {groups.map(({ kind, entries, items, directories }) => (
+          <section key={kind} aria-label={groupLabels[kind]}>
+            <h2 className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+              {{ branch: t('本地'), remote: t('远程'), tag: t('标签') }[kind]}
+            </h2>
+            <Tree
+              items={items}
+              aria-label={groupLabels[kind]}
+              getItemId={(item) => item.id}
+              getItemLabel={({ entry, path }) =>
+                entry
+                  ? `${groupLabels[kind]} ${entry.name}`
+                  : t('Branch directory {path}', { path: path.slice(1) })
+              }
+              getItemChildren={(item) => item.children}
+              selectedId={
+                entries.find((entry) => selected === entry.ref || selected === entry.name)?.ref ??
+                null
+              }
+              onSelectionChange={(id) => {
+                if (id !== null) onSelect(id);
+              }}
+              onAction={({ id }) => onOpen?.(id)}
+              expandedIds={directories.filter((id) => !collapsed.has(id))}
+              onExpandedChange={(ids) => {
+                const expanded = new Set(ids);
+                setCollapsed((previous) => {
+                  const next = new Set(previous);
+                  for (const id of directories) {
+                    if (expanded.has(id)) next.delete(id);
+                    else next.add(id);
+                  }
+                  return next;
+                });
+              }}
+              searchTerm={needle}
+              isItemMatchingSearch={({ entry }, term) => !!entry && matchesRef(entry, term)}
+              getItemPresentation={({ entry }, { level }) => {
+                const current = isCurrentRef(entry, currentBranch);
+                return {
+                  className: 'gap-1.5 font-normal',
+                  style: { paddingLeft: 8 + (level - 1) * 12 },
+                  title: entry && `${entry.name}${current ? t(' · 当前分支') : ''}`,
+                  'aria-description':
+                    [entry?.mainline && t('主干分支'), current && t('当前分支')]
+                      .filter(Boolean)
+                      .join(' · ') || undefined,
+                  'data-mainline': entry?.mainline || undefined,
+                  'data-current-branch': current || undefined,
+                  'data-history-ref': entry?.ref,
+                };
+              }}
+              renderItemContent={({ entry, name }) => (
+                <>
+                  {entry && (
+                    <RefIcon
+                      tag={kind === 'tag'}
+                      mainline={entry.mainline}
+                      current={isCurrentRef(entry, currentBranch)}
+                    />
+                  )}
+                  <span className="min-w-0 truncate">{name}</span>
+                </>
+              )}
+              wrapLeafRow={({ entry, id }, row) => (
+                <RevisionContextMenu
+                  revision={id}
+                  onCompare={onCompare}
+                  onCheckout={
+                    entry && onCheckout && !isCurrentRef(entry, currentBranch)
+                      ? () => onCheckout(entry)
+                      : undefined
+                  }
+                >
+                  {cloneElement(row, { onContextMenu: () => onSelect(id) })}
+                </RevisionContextMenu>
+              )}
+            />
+          </section>
+        ))}
+        {needle && !groups.length && (
           <p className="px-2 py-3 text-xs text-muted-foreground">{t('没有匹配的分支或标签。')}</p>
         )}
       </nav>

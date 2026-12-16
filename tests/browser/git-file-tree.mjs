@@ -238,15 +238,17 @@ try {
     }
     await route.continue();
   });
-  const treeTop = (await frame.locator('[data-file-tree]').boundingBox()).y;
+  const tree = frame.locator('[data-file-tree]');
+  const treeBounds = await tree.boundingBox();
+  assert.ok(treeBounds);
   await button(`已暂存 · M ${special}`).dblclick();
   await fileReadPending;
   await frame.locator('[data-file-scroll][aria-busy="true"]').waitFor();
-  assert.equal(
-    (await frame.locator('[data-file-tree]').boundingBox()).y,
-    treeTop,
-    'Pending file reads must not shift the file tree',
-  );
+  const preview = frame.locator('[data-git-diff-scroll]');
+  await preview.getByRole('status').getByText('正在读取文件…', { exact: true }).waitFor();
+  assert.ok((await preview.textContent()).includes(special));
+  assert.equal(await preview.locator('[data-diff-source]').count(), 0);
+  assert.deepEqual(await tree.boundingBox(), treeBounds, 'Pending file reads must keep the split.');
   assert.equal(
     await button(`已暂存 · M ${special}`).getAttribute('title'),
     `已暂存 · M ${special}`,
@@ -256,7 +258,7 @@ try {
     .locator('[data-code-side="new"][data-line="2"]')
     .filter({ hasText: 'value = 2' });
   await stagedLine.waitFor();
-  assert.equal((await frame.locator('[data-file-tree]').boundingBox()).y, treeTop);
+  assert.deepEqual(await tree.boundingBox(), treeBounds);
   const delayedResponse = page.waitForResponse(
     (response) => response.request().postDataJSON()?.input?.file?.id === specialId,
   );
@@ -318,6 +320,7 @@ try {
   if (process.env.PANEON_TEST_DESKTOP_ONLY !== '1') {
     await page.setViewportSize({ width: 390, height: 844 });
     await button(`已暂存 · M ${long}`).dblclick();
+    await frame.locator('[data-diff-source-headers]').filter({ hasText: long }).waitFor();
     const content = page.frames().find((candidate) => candidate.url().endsWith('/frame.html'));
     geometry = await content.evaluate(() => {
       const list = document.querySelector('[data-file-scroll]');

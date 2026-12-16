@@ -95,6 +95,7 @@ function Panel() {
       >
         <DiffView
           defaultExpanded
+          defaultWrap={false}
           key={kind}
           ref={diff}
           annotationTargets={diffAnnotationTargets(model, kind)}

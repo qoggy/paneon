@@ -59,6 +59,9 @@ try {
   });
   await frame.getByRole('button', { name: 'M long.ts', exact: true }).dblclick();
   await frame.locator('[data-diff-source]').waitFor();
+  const wrap = button('自动换行');
+  assert.equal(await wrap.getAttribute('aria-pressed'), 'true');
+  await wrap.click();
   assert.deepEqual(await fileDivider.boundingBox(), fileDividerBeforeOpen);
   const source = await frame.locator('[data-diff-source]').getAttribute('data-diff-source');
   const retained = await frame.locator('[data-diff-source]').elementHandle();
@@ -111,6 +114,7 @@ try {
   assert.equal(await retained.evaluate((el) => el.isConnected), true);
   assert.equal(await frame.locator('[data-diff-source]').getAttribute('data-diff-source'), source);
   assert.equal((await button('对比方式').innerText()).trim(), '单列对比');
+  assert.equal(await wrap.getAttribute('aria-pressed'), 'false');
   assert.equal(await button('隐藏未改动行').getAttribute('aria-expanded'), 'true');
   assert.equal(await separator.getAttribute('aria-valuenow'), split);
   assert.deepEqual(
@@ -208,12 +212,12 @@ try {
   assert.equal(await frame.locator('[data-diff-source]').count(), 0);
   // Label/style follow preferences without accent callouts; binary diffs also collapse.
   await frame.getByRole('button', { name: 'M long.ts', exact: true }).dblclick();
-  await button('收起文件差异').waitFor();
-  const style = await button('收起文件差异').evaluate((el) => ({
-    background: getComputedStyle(el).backgroundColor,
-    border: getComputedStyle(el).borderWidth,
-  }));
-  assert.equal(style.border, '0px');
+  await frame.locator('[data-diff-source]').waitFor();
+  const collapseBorder = await button('收起文件差异').evaluate((el) => {
+    const style = getComputedStyle(el);
+    return style.borderWidth === '0px' || style.borderColor === 'rgba(0, 0, 0, 0)';
+  });
+  assert.equal(collapseBorder, true);
   for (const [theme, language] of [
     ['dark', 'en'],
     ['light', 'zh-CN'],
@@ -257,6 +261,7 @@ try {
     );
     if (type === 'changes') {
       await frame.getByRole('button', { name: '未跟踪 · ? binary.bin', exact: true }).dblclick();
+      await frame.locator('[data-file-only-diff]').waitFor();
       await button('收起文件差异').click();
       assert.equal(await frame.locator('[data-git-diff-scroll]').isVisible(), false);
     }

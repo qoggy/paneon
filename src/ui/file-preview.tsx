@@ -106,7 +106,7 @@ export function FilePreviewSheet({
     >
       <ResizableFileSheetContent
         data-slot="file-preview"
-        className="w-[min(64rem,max(44rem,80vw),calc(100vw-2rem))] gap-0 sm:max-w-none"
+        className="gap-0 data-[side=right]:w-[min(64rem,max(44rem,80vw),calc(100vw-2rem))] data-[side=right]:sm:max-w-none"
         initialFocus={title}
         finalFocus={finalFocus}
         onKeyDownCapture={(event) => {

@@ -49,6 +49,29 @@ try {
   };
   const path = addDialog.getByRole('textbox', { name: '仓库目录', exact: true });
   const add = () => addDialog.getByRole('button', { name: '添加', exact: true }).click();
+  const assertFooterLayout = async (dialog) => {
+    const layout = await dialog.evaluate(async (element) => {
+      await Promise.allSettled(element.getAnimations().map((animation) => animation.finished));
+      const popup = element.getBoundingClientRect();
+      const footer = element.querySelector('[data-slot="dialog-footer"]');
+      const actions = footer.getBoundingClientRect();
+      const button = footer.querySelector('button:last-child').getBoundingClientRect();
+      return {
+        footerLeft: actions.left - popup.left,
+        footerRight: popup.right - actions.right,
+        footerBottom: popup.bottom - actions.bottom,
+        buttonRight: popup.right - button.right,
+        buttonBottom: popup.bottom - button.bottom,
+      };
+    });
+    assert.deepEqual(layout, {
+      footerLeft: 0,
+      footerRight: 0,
+      footerBottom: 0,
+      buttonRight: 16,
+      buttonBottom: 16,
+    });
+  };
   const close = async (dialog) => {
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
@@ -66,9 +89,24 @@ try {
   const comments = annotationTools(frame, page);
   await frame.locator('[data-diff-source]').waitFor();
 
+  assert.equal(await selector.evaluate((element) => getComputedStyle(element).fontSize), '14px');
+  assert.deepEqual(
+    await frame
+      .getByRole('tab')
+      .evaluateAll((tabs) => tabs.map((tab) => getComputedStyle(tab).fontSize)),
+    ['14px', '14px', '14px'],
+  );
+
   await openMenu();
   const originalWebId = await row('web').getAttribute('data-repository-id');
   assert.equal(await manage.locator('[data-slot="popover-title"]').count(), 0);
+  const spaceBeforeActions = await manage.evaluate(async (element) => {
+    await Promise.allSettled(element.getAnimations().map((animation) => animation.finished));
+    const [list, actions] = element.children;
+    const last = list.querySelector('[data-repository-id]:last-child');
+    return actions.getBoundingClientRect().top - last.getBoundingClientRect().bottom;
+  });
+  assert.equal(spaceBeforeActions, 8);
   assert.deepEqual(
     await row('web')
       .getByText('web', { exact: true })
@@ -95,20 +133,16 @@ try {
   await openAdd();
   assert.equal(await path.getAttribute('placeholder'), '绝对路径');
   assert.equal(await addDialog.locator('label.sr-only').count(), 1);
-  assert.equal(
-    await addDialog
-      .locator('[data-slot="dialog-footer"]')
-      .evaluate((element) => getComputedStyle(element).borderTopWidth),
-    '0px',
-  );
-  assert.equal(await addDialog.evaluate((element) => getComputedStyle(element).padding), '24px');
+  await assertFooterLayout(addDialog);
   assert.equal(await addDialog.evaluate((element) => getComputedStyle(element).width), '512px');
-  for (const candidate of ['./empty', '~/empty']) {
-    await path.fill(candidate);
-    await add();
-    await addDialog.getByText('请输入绝对路径。', { exact: true }).waitFor();
-    assert.equal(await path.inputValue(), candidate);
-  }
+  await path.fill('./empty');
+  await path.press('Enter');
+  await addDialog.getByText('请输入绝对路径。', { exact: true }).waitFor();
+  assert.equal(await path.inputValue(), './empty');
+  await path.fill('~/empty');
+  await add();
+  await addDialog.getByText('请输入绝对路径。', { exact: true }).waitFor();
+  assert.equal(await path.inputValue(), '~/empty');
   for (const candidate of [f.repo, join(f.repo, 'nested'), alias]) {
     await path.fill(candidate);
     await add();
@@ -235,6 +269,7 @@ try {
   const filter = browseDialog.getByRole('textbox', { name: '筛选本级目录', exact: true });
   const directories = browseDialog.getByLabel('子目录', { exact: true });
   await directories.getByRole('button', { name: 'nested', exact: true }).waitFor();
+  await assertFooterLayout(browseDialog);
   const listHeight = await directories.evaluate((element) => element.clientHeight);
   await filter.fill('nEsTeD');
   assert.deepEqual(await directories.getByRole('button').allTextContents(), ['nested']);
