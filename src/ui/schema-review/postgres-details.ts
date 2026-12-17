@@ -1,4 +1,4 @@
-import pg from 'node-sql-parser/build/postgresql.js';
+import type pg from 'node-sql-parser/build/postgresql.js';
 
 type Identifier = { db?: string | null; table: string };
 type PostgresIndex = Omit<pg.Create, 'table' | 'index_columns'> & {
@@ -24,9 +24,8 @@ type Constraint = {
 
 const marker = '__paneon_index_target__';
 
-export function postgresDetails(sql: string) {
+export function postgresDetails(sql: string, parser: pg.Parser) {
   try {
-    const parser = new pg.Parser();
     const ast = parser.astify(sql);
     const statements = Array.isArray(ast) ? ast : [ast];
     const indexes = new Map<string, { definition?: string; global: boolean }>();

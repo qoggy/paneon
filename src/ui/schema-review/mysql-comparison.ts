@@ -1,4 +1,4 @@
-import mysql from 'node-sql-parser/build/mysql.js';
+import type mysql from 'node-sql-parser/build/mysql.js';
 
 type ColumnDefinition = Omit<mysql.CreateColumnDefinition, 'collate'> & {
   collate?: { collate?: { name?: string } } | null;
@@ -35,11 +35,10 @@ function comparisonType(column: ColumnDefinition, tableCollation?: string) {
   if (collation) return `${dataType}(${length}) COLLATE ${collation.toLowerCase()}`;
 }
 
-export function mysqlDdlMetadata(sql: string) {
+export function mysqlDdlMetadata(sql: string, parser: mysql.Parser) {
   // Version-dependent statements and schema changes can override CREATE TABLE.
   if (/\/\*!|\/\*M!/.test(sql)) return;
   try {
-    const parser = new mysql.Parser();
     const ast = parser.astify(sql);
     const statements = Array.isArray(ast) ? ast : [ast];
     const fields = new Map<string, ColumnMetadata>();

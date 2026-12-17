@@ -1,4 +1,4 @@
-import { Parser } from '@dbml/core';
+import type { Parser } from '@dbml/core';
 import {
   relationKey,
   splitEndpoint,
@@ -29,6 +29,29 @@ type Database = ReturnType<Parser['parse']>;
 type Table = Database['schemas'][number]['tables'][number];
 type Field = Table['fields'][number];
 type Endpoint = Database['schemas'][number]['refs'][number]['endpoints'][number];
+type ParsedSnapshot = { graph: GraphSnapshot; notices: LocalizedText[] };
+
+const SNAPSHOT_CACHE_SIZE = 32;
+const parsedSnapshots = new Map<string, ParsedSnapshot>();
+
+export function loadDdlParsers(dialect: Dialect) {
+  // Keep parser initialization lazy and let panel builds discard it with an unused action.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { Parser } = require('@dbml/core') as typeof import('@dbml/core');
+  const mysql =
+    dialect === 'mysql'
+      ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+        (require('node-sql-parser/build/mysql.js') as typeof import('node-sql-parser/build/mysql.js'))
+      : undefined;
+  const postgres =
+    dialect === 'postgres'
+      ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+        (require('node-sql-parser/build/postgresql.js') as typeof import('node-sql-parser/build/postgresql.js'))
+      : undefined;
+  return { Parser, MysqlParser: mysql?.Parser, PostgresParser: postgres?.Parser };
+}
+
+type DdlParsers = ReturnType<typeof loadDdlParsers>;
 
 function tableName(schema: string | null | undefined, table: string) {
   return schema && schema !== 'public' ? `${schema}.${table}` : table;
@@ -253,15 +276,20 @@ function parseSnapshot(
   dialect: Dialect,
   input: Snapshot,
   stage: LocalizedText,
-): {
-  graph: GraphSnapshot;
-  notices: LocalizedText[];
-} {
+  { Parser, MysqlParser, PostgresParser }: DdlParsers,
+): ParsedSnapshot {
   if (!input.ddl.trim()) {
     return { graph: { tables: [], relations: [] }, notices: [] };
   }
-  const mysql = dialect === 'mysql' ? mysqlDdlMetadata(input.ddl) : undefined;
-  const postgres = dialect === 'postgres' ? postgresDetails(input.ddl) : undefined;
+  const key = JSON.stringify([dialect, stage, input]);
+  const cached = parsedSnapshots.get(key);
+  if (cached) {
+    parsedSnapshots.delete(key);
+    parsedSnapshots.set(key, cached);
+    return cached;
+  }
+  const mysql = MysqlParser && mysqlDdlMetadata(input.ddl, new MysqlParser());
+  const postgres = PostgresParser && postgresDetails(input.ddl, new PostgresParser());
   let database: Database;
   try {
     database = new Parser().parse(input.ddl, dialect);
@@ -383,7 +411,7 @@ function parseSnapshot(
       relations.set(key, { ...existing, ...link });
     }
   }
-  return {
+  const result: ParsedSnapshot = {
     graph: { tables, relations: [...relations.values()] },
     notices: [
       ...previewNotice(dialect, input.ddl, skipped, mysql, postgres),
@@ -397,6 +425,12 @@ function parseSnapshot(
         : []),
     ],
   };
+  parsedSnapshots.set(key, result);
+  if (parsedSnapshots.size > SNAPSHOT_CACHE_SIZE) {
+    const [oldest] = parsedSnapshots.keys();
+    parsedSnapshots.delete(oldest);
+  }
+  return result;
 }
 
 function normalizePublicTable(name: string, known: Set<string>, dialect: Dialect) {
@@ -410,20 +444,22 @@ function normalizePublicEndpoint(value: string, known: Set<string>, dialect: Dia
   return `${normalizePublicTable(table, known, dialect)}.${column}`;
 }
 
-export function convertDdl(input: DdlInput): {
+export function convertDdl(
+  input: DdlInput,
+  parsers: DdlParsers,
+): {
   graph: GraphInput;
   notices: LocalizedText[];
 } {
-  const proposed = parseSnapshot(input.dialect, input.proposed, {
-    'zh-CN': '待审',
-    en: 'proposed',
-  });
+  const proposed = parseSnapshot(
+    input.dialect,
+    input.proposed,
+    { 'zh-CN': '待审', en: 'proposed' },
+    parsers,
+  );
   const baseline =
     input.baseline &&
-    parseSnapshot(input.dialect, input.baseline, {
-      'zh-CN': '基准',
-      en: 'baseline',
-    });
+    parseSnapshot(input.dialect, input.baseline, { 'zh-CN': '基准', en: 'baseline' }, parsers);
   const previousTables = new Set(baseline?.graph.tables.map(({ name }) => name));
   const nextTables = new Set(proposed.graph.tables.map(({ name }) => name));
   const renames = input.renames?.map((rename) => {

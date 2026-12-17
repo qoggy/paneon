@@ -1,21 +1,44 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { brokerage, tickets } from './schema-review-fixtures.ts';
 import type { GraphInput } from '../src/ui/schema-review/graph-model';
-const { convertDdl } = (await import(
-  '../dist/ui/schema-review/' + 'ddl-converter.js'
-)) as typeof import('../src/ui/schema-review/ddl-converter');
+import type { parseSchemaDdl as ParseSchemaDdl } from '../dist/ui/schema-review/index.js';
+
+const library = new URL('../dist/ui/', import.meta.url);
+const manifest = JSON.parse(await readFile(new URL('paneon-actions.json', library), 'utf8')) as {
+  modules: Record<string, { id: string; serverModule: string; exportName: string }[]>;
+};
+const declaration = manifest.modules['./schema-review/index.js'].find(({ id }) =>
+  id.endsWith('/schema-review/index#parseSchemaDdl'),
+);
+assert.ok(declaration);
+const serverActions = (await import(new URL(declaration.serverModule, library).href)) as Record<
+  string,
+  typeof ParseSchemaDdl
+>;
+const action = serverActions[declaration.exportName];
 const { compareSnapshots, graphTables, mergeSnapshots, relationKey } = (await import(
   '../dist/ui/schema-review/' + 'graph-model.js'
 )) as typeof import('../src/ui/schema-review/graph-model');
+
+function parseDdl(input: Parameters<typeof action>[0]) {
+  return action.handler({ signal: new AbortController().signal }, action.input.parse(input));
+}
+
+async function convertDdl(input: Parameters<typeof action>[0]) {
+  const result = await parseDdl(input);
+  assert.ok(result.ok);
+  return result;
+}
 
 function changesOf({ baseline, proposed, renames }: GraphInput) {
   assert.ok(baseline);
   return compareSnapshots(baseline, proposed, renames);
 }
 
-void test('MySQL joins without foreign keys infer only single-column uniqueness; external fields share a source', () => {
-  const { graph, notices } = convertDdl(brokerage);
+void test('MySQL joins without foreign keys infer only single-column uniqueness; external fields share a source', async () => {
+  const { graph, notices } = await convertDdl(brokerage);
   assert.deepEqual(notices, []);
   const { tables, relations } = graph.proposed;
   assert.equal(relations.length, 3);
@@ -39,8 +62,8 @@ void test('MySQL joins without foreign keys infer only single-column uniqueness;
   assert.deepEqual(nodes.get('Clearing platform')?.columns, [{ name: 'account_number' }]);
 });
 
-void test('supplied cardinality wins, unknown local fields leave other relations and DDL usable', () => {
-  const { graph, notices } = convertDdl({
+void test('supplied cardinality wins, unknown local fields leave other relations and DDL usable', async () => {
+  const { graph, notices } = await convertDdl({
     ...brokerage,
     proposed: {
       ...brokerage.proposed,
@@ -58,8 +81,8 @@ void test('supplied cardinality wins, unknown local fields leave other relations
   assert.match(notices[0].en, /bank_account\.missing/);
 });
 
-void test('DDL name hints align table, column, index and relationship changes', () => {
-  const { graph } = convertDdl(tickets);
+void test('DDL name hints align table, column, index and relationship changes', async () => {
+  const { graph } = await convertDdl(tickets);
   const changes = changesOf(graph);
   assert.deepEqual(
     changes.tables,
@@ -95,8 +118,8 @@ void test('DDL name hints align table, column, index and relationship changes', 
   assert.equal(merged.relations.length, 3);
 });
 
-void test('explicit join-table change yields one removed and two added field-to-field relationships', () => {
-  const { graph } = convertDdl({
+void test('explicit join-table change yields one removed and two added field-to-field relationships', async () => {
+  const { graph } = await convertDdl({
     dialect: 'postgres',
     baseline: {
       ddl: 'CREATE TABLE orders (id bigint PRIMARY KEY); CREATE TABLE invoices (id bigint PRIMARY KEY, order_id bigint REFERENCES orders(id));',
@@ -115,8 +138,8 @@ CREATE TABLE invoice_orders (
   assert.deepEqual(graph.proposed.tables[2].keys?.[0].columns, ['order_id', 'invoice_id']);
 });
 
-void test('PostgreSQL partial unique indexes retain their predicate and do not imply global uniqueness', () => {
-  const { graph } = convertDdl({
+void test('PostgreSQL partial unique indexes retain their predicate and do not imply global uniqueness', async () => {
+  const { graph } = await convertDdl({
     dialect: 'postgres',
     proposed: {
       ddl: `CREATE TABLE parent (id bigint PRIMARY KEY);
@@ -131,13 +154,36 @@ CREATE UNIQUE INDEX active_parent_unique ON child(parent_id) WHERE active = true
   assert.notEqual(graph.proposed.relations[0].cardinality?.from, '0..1');
 });
 
-void test('empty snapshots are usable and SQL syntax errors are reported', () => {
+void test('empty snapshots are usable and SQL syntax errors are returned in both languages', async () => {
   assert.deepEqual(
-    convertDdl({ dialect: 'postgres', proposed: { ddl: '' } }).graph.proposed.tables,
+    (await convertDdl({ dialect: 'postgres', proposed: { ddl: '' } })).graph.proposed.tables,
     [],
   );
-  assert.throws(
-    () => convertDdl({ dialect: 'postgres', proposed: { ddl: 'CREATE TABLE broken (' } }),
-    /DDL 解析失败/,
-  );
+  const result = await parseDdl({
+    dialect: 'postgres',
+    proposed: { ddl: 'CREATE TABLE broken (' },
+  });
+  assert.equal(result.ok, false);
+  assert.ok(typeof result.error !== 'string');
+  assert.match(result.error['zh-CN'], /待审 DDL 解析失败/);
+  assert.match(result.error.en, /Could not parse the proposed DDL/);
+});
+
+void test('the action reuses unchanged snapshots and refreshes changed relationship metadata', async () => {
+  const first = await convertDdl(tickets);
+  const equivalent = await convertDdl(structuredClone(tickets));
+  assert.strictEqual(equivalent.graph.proposed, first.graph.proposed);
+  assert.strictEqual(equivalent.graph.baseline, first.graph.baseline);
+  const changed = await convertDdl({
+    ...tickets,
+    proposed: {
+      ...tickets.proposed,
+      relations: [{ from: 'support_tickets.missing', to: 'contacts.id' }],
+    },
+    renames: [],
+  });
+  assert.strictEqual(changed.graph.baseline, first.graph.baseline);
+  assert.notStrictEqual(changed.graph.proposed, first.graph.proposed);
+  assert.equal(changed.graph.renames, undefined);
+  assert.match(changed.notices[0].en, /support_tickets\.missing/);
 });

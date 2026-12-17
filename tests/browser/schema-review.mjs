@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
@@ -62,6 +62,13 @@ try {
     });
   assert.equal((await setLanguage('zh-CN')).statusCode, 200);
   const panel = await service.runtime.run(entry, root, {}, false);
+  const artifact = service.runtime.artifact(panel.instanceId, panel.revision);
+  assert.ok(artifact);
+  assert.ok(artifact.manifest.actions.some(({ id }) => id.endsWith('/index#parseSchemaDdl')));
+  for (const asset of artifact.manifest.assets.filter((name) => /\.m?js$/.test(name))) {
+    const script = await readFile(join(artifact.directory, 'client', asset), 'utf8');
+    assert.doesNotMatch(script, /@dbml\/core|node-sql-parser|ddl-converter/);
+  }
   browser = await chromium.launch({
     headless: true,
     channel: process.env.PANEON_TEST_BROWSER_CHANNEL ?? 'chrome',
@@ -268,6 +275,32 @@ try {
   await button('View full DDL').waitFor();
   assert.deepEqual(errors, []);
   assert.deepEqual(externalRequests, []);
+
+  const markdownEntry = join(root, 'markdown-only.tsx');
+  await writeFile(
+    markdownEntry,
+    `import { definePanel, z } from '@qoggy/paneon/sdk';
+    import { Markdown } from '@qoggy/paneon/ui';
+    export default definePanel({ id: 'markdown-only', requires: { paneon: '${PACKAGE_VERSION}' }, input: z.object({}), render: () => <Markdown>Review notes</Markdown> });`,
+  );
+  const markdownPanel = await service.runtime.run(markdownEntry, root, {}, false);
+  const markdownArtifact = service.runtime.artifact(
+    markdownPanel.instanceId,
+    markdownPanel.revision,
+  );
+  assert.ok(markdownArtifact);
+  assert.ok(
+    markdownArtifact.manifest.actions.some(({ id }) => id.endsWith('/markdown#readLocalFile')),
+  );
+  const serverDirectory = join(markdownArtifact.directory, 'server');
+  for (const asset of (await readdir(serverDirectory, { recursive: true })).filter((name) =>
+    /\.m?js$/.test(name),
+  )) {
+    assert.doesNotMatch(
+      await readFile(join(serverDirectory, asset), 'utf8'),
+      /@dbml\/core|node-sql-parser|ddl-converter/,
+    );
+  }
   console.log(
     'SchemaReview browser passed: DDL and field diffs, relation highlighting, resizing, version selection, annotations, 30 columns, MySQL, and localization.',
   );
