@@ -83,14 +83,14 @@ void test('public basic UI consumers exclude unused rich content and annotation 
     Object.entries(chunk.modules)
       .filter(
         ([id, module]) =>
-          /\/(material-icon-theme|jsonc-parser)\//.test(id) && module.renderedLength > 0,
+          /\/(material-icon-theme|jsonc-parser|@stoplight)\//.test(id) && module.renderedLength > 0,
       )
       .map(([id]) => id),
   );
   assert.deepEqual(
     unusedFeatureModules,
     [],
-    'Basic UI excludes the FileIcon assets and the CodeBlock JSON scanner.',
+    'Basic UI excludes FileIcon assets, the CodeBlock JSON scanner, and JsonSchema dependencies.',
   );
   assert.deepEqual(
     initial.flatMap((chunk) => chunk.dynamicImports),

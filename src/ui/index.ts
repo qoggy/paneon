@@ -78,3 +78,5 @@ export type {
   SchemaSnapshot,
   SchemaStage,
 } from './schema-review/types';
+export { JsonSchema } from './json-schema';
+export type { JsonSchemaHandle, JsonSchemaLocation, JsonSchemaProps } from './json-schema/types';

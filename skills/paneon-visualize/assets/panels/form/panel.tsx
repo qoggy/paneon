@@ -301,7 +301,7 @@ function FormPanel() {
 }
 export default definePanel({
   id: 'form',
-  requires: { paneon: '>=0.9.0 <0.10.0' },
+  requires: { paneon: '>=0.10.0 <0.11.0' },
   input: formParamsSchema,
   render: FormPanel,
 });

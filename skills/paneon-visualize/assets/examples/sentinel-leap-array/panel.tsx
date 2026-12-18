@@ -615,7 +615,7 @@ function SentinelPanel() {
 }
 export default definePanel({
   id: 'sentinel-leap-array-explanation',
-  requires: { paneon: '>=0.9.0 <0.10.0' },
+  requires: { paneon: '>=0.10.0 <0.11.0' },
   input: z.object({}).strict(),
   render: SentinelPanel,
 });
