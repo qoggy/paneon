@@ -35,11 +35,37 @@ function comparisonType(column: ColumnDefinition, tableCollation?: string) {
   if (collation) return `${dataType}(${length}) COLLATE ${collation.toLowerCase()}`;
 }
 
+// DBML reads CHECK expressions from the original DDL. Keep their syntax (e.g.
+// _utf8mb4'…') out of the secondary parser that only supplies column and index details.
+function withoutCheckExpressions(sql: string) {
+  if (!/\bCHECK\s*\(/i.test(sql)) return sql;
+  // Skip quoted strings, identifiers and comments when matching nested parentheses.
+  const tokens =
+    /'(?:\\.|''|[^'\\])*'|"(?:\\.|""|[^"\\])*"|`(?:``|[^`])*`|\/\*.*?\*\/|(?:#|--(?=\s))[^\r\n]*|(\bCHECK\s*\()|[()]/gis;
+  let depth = 0;
+  let start = 0;
+  let cursor = 0;
+  let result = '';
+  for (const { 0: token, 1: check, index } of sql.matchAll(tokens)) {
+    if (depth === 0) {
+      if (!check) continue;
+      start = index + token.length;
+      depth = 1;
+    } else if (token === '(' || check) {
+      depth++;
+    } else if (token === ')' && --depth === 0) {
+      result += sql.slice(cursor, start) + '1';
+      cursor = index;
+    }
+  }
+  return result + sql.slice(cursor);
+}
+
 export function mysqlDdlMetadata(sql: string, parser: mysql.Parser) {
   // Version-dependent statements and schema changes can override CREATE TABLE.
   if (/\/\*!|\/\*M!/.test(sql)) return;
   try {
-    const ast = parser.astify(sql);
+    const ast = parser.astify(withoutCheckExpressions(sql));
     const statements = Array.isArray(ast) ? ast : [ast];
     const fields = new Map<string, ColumnMetadata>();
     const indexes = new Map<string, string>();

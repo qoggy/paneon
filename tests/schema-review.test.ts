@@ -62,6 +62,62 @@ void test('MySQL joins without foreign keys infer only single-column uniqueness;
   assert.deepEqual(nodes.get('Clearing platform')?.columns, [{ name: 'account_number' }]);
 });
 
+void test('MySQL charset literals in CHECK do not turn unchanged columns and joins into changes', async () => {
+  const snapshot = (baseline: boolean) => ({
+    ddl: `CREATE TABLE interest (
+  id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  interest_uuid char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
+  ${baseline ? '' : 'category_code varchar(64) COLLATE utf8mb4_bin NOT NULL,'}
+  note text
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE payment (
+  interest_uuid char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+  category_code varchar(64) COLLATE utf8mb4_bin,
+  CONSTRAINT ck_source CHECK ((category_code IS NOT NULL)${baseline ? " AND (category_code = _utf8mb4'INTEREST')" : ''})
+);
+CREATE TABLE category (code varchar(64) COLLATE utf8mb4_bin PRIMARY KEY);`,
+    relations: [{ from: 'payment.category_code', to: 'category.code' }],
+  });
+  const { graph, notices } = await convertDdl({
+    dialect: 'mysql',
+    baseline: snapshot(true),
+    proposed: snapshot(false),
+  });
+  const changes = changesOf(graph);
+  assert.deepEqual(changes.fields.get('interest'), new Map([['category_code', 'added']]));
+  assert.equal(changes.fields.get('payment')?.size, 0);
+  assert.equal(changes.tables.get('payment'), 'modified');
+  assert.equal(changes.tables.has('category'), false);
+  assert.equal(changes.relations.size, 0);
+  assert.deepEqual(notices, []);
+  assert.ok(graph.baseline);
+  assert.equal(graph.baseline.tables[0].columns[0].type, 'bigint UNSIGNED');
+  assert.equal(
+    graph.baseline.tables[1].checks?.[0].expression,
+    "(category_code IS NOT NULL) AND (category_code = _utf8mb4'INTEREST')",
+  );
+  assert.deepEqual(graph.baseline.relations[0].cardinality, { from: '0..N', to: '0..1' });
+});
+
+void test('MySQL column and table checks ignore parentheses in literals and comments', async () => {
+  const { graph, notices } = await convertDdl({
+    dialect: 'mysql',
+    proposed: {
+      ddl: `CREATE TABLE labels (
+  code varchar(64) COLLATE utf8mb4_bin CHECK (code <> _utf8mb4')'),
+  amount bigint unsigned COMMENT 'CHECK (ignored)',
+  CONSTRAINT ck_amount check ((amount > 0) /* ) */ AND code <> _utf8mb4'('),
+  next_id bigint unsigned
+);`,
+    },
+  });
+  assert.deepEqual(notices, []);
+  const table = graph.proposed.tables[0];
+  assert.equal(table.checks?.length, 2);
+  assert.equal(table.columns[1].description, 'CHECK (ignored)');
+  assert.equal(table.columns[2].type, 'bigint UNSIGNED');
+});
+
 void test('supplied cardinality wins, unknown local fields leave other relations and DDL usable', async () => {
   const { graph, notices } = await convertDdl({
     ...brokerage,
