@@ -123,6 +123,20 @@ try {
     .filter({ hasText: 'More diagram options' })
     .waitFor();
   await more.click();
+  const menu = frame.getByRole('menu');
+  await menu.waitFor();
+  const labelLines = await menu.getByRole('menuitem').evaluateAll((items) =>
+    items.map((item) => {
+      const text = [...item.childNodes].find(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+      );
+      if (!text) throw new Error('Menu item has no visible text label.');
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      return range.getClientRects().length;
+    }),
+  );
+  assert.deepEqual(labelLines, [1, 1, 1], 'Menu width must fit each media action on one line.');
   await frame.getByRole('menuitem', { name: 'Copy Mermaid code', exact: true }).click();
   const codeToast = frame.locator('[data-slot="toast"]').filter({ hasText: 'Code copied' });
   await codeToast.waitFor();

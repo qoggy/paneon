@@ -301,11 +301,9 @@ try {
     await button(`Edit answer: ${title}`).press(title === 'Features' ? 'Space' : 'Enter');
     await frame.getByRole('heading', { name: title, exact: true }).waitFor();
     assert.equal(
-      await frame.getByRole('heading', { name: title, exact: true }).evaluate(async (element) => {
-        // Navigation focuses the mounted heading on the next animation frame.
-        await new Promise(requestAnimationFrame);
-        return element === document.activeElement;
-      }),
+      await frame
+        .getByRole('heading', { name: title, exact: true })
+        .evaluate((element) => element === document.activeElement),
       true,
     );
     if (title === 'Storage') {
@@ -326,10 +324,30 @@ try {
       await mine().fill('Additional feature');
     }
     if (title === 'Delivery') await mine().fill('Custom delivery');
-    await frame
+    const summaryButton = frame
       .getByRole('navigation', { name: 'Question directory', exact: true })
-      .getByRole('button', { name: 'Answer summary', exact: true })
-      .click();
+      .getByRole('button', { name: 'Answer summary', exact: true });
+    if (title === 'Storage') {
+      // A row can receive focus as soon as the summary is mounted. Navigation
+      // must not steal it back when the browser runs the next animation frame.
+      const keptFocus = await summaryButton.evaluate(
+        (element) =>
+          new Promise((resolve) => {
+            const observer = new MutationObserver(() => {
+              const row = document.querySelector('button[aria-label="Edit answer: Features"]');
+              if (!(row instanceof HTMLButtonElement)) return;
+              observer.disconnect();
+              row.focus();
+              requestAnimationFrame(() => resolve(document.activeElement === row));
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+            element.click();
+          }),
+      );
+      assert.equal(keptFocus, true, 'Summary navigation must not steal focus from a mounted row.');
+    } else {
+      await summaryButton.click();
+    }
     await frame.getByRole('heading', { name: 'Answer summary', exact: true }).waitFor();
     assert.equal((await fixture.events(round)).length, 0);
   }

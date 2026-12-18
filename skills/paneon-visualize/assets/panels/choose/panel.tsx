@@ -1,6 +1,7 @@
 import { useLocale } from '../../shared/i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
+import { flushSync } from 'react-dom';
 import { agent, definePanel, usePanelInput } from '@qoggy/paneon/sdk';
 import {
   Alert,
@@ -147,6 +148,10 @@ function ChoosePanel() {
     setDetailId(null);
     setIndex(at);
   }
+  function focusQuestion(at: number) {
+    flushSync(() => changeQuestion(at));
+    heading.current?.focus();
+  }
   const multiple = question.mode === 'multiple';
   const ChoiceGroup = multiple ? MultipleChoiceGroup : RadioGroup;
   const draft = drafts[index];
@@ -187,10 +192,12 @@ function ChoosePanel() {
   );
   const incompleteCount = complete.filter((valid) => !valid).length;
   function review() {
-    setDetailId(null);
-    setShowSubmitError(false);
-    setReviewing(true);
-    requestAnimationFrame(() => heading.current?.focus());
+    flushSync(() => {
+      setDetailId(null);
+      setShowSubmitError(false);
+      setReviewing(true);
+    });
+    heading.current?.focus();
   }
   function next() {
     if (index === params.questions.length - 1) review();
@@ -198,8 +205,8 @@ function ChoosePanel() {
   }
   function submit() {
     if (incompleteCount) {
-      setShowSubmitError(true);
-      requestAnimationFrame(() => submitError.current?.focus());
+      flushSync(() => setShowSubmitError(true));
+      submitError.current?.focus();
       return;
     }
     const result = completeAnswersSchema(params).parse({ answers });
@@ -239,10 +246,7 @@ function ChoosePanel() {
                       title={item.title}
                       answered={complete[at]}
                       current={!reviewing && index === at}
-                      onClick={() => {
-                        changeQuestion(at);
-                        requestAnimationFrame(() => heading.current?.focus());
-                      }}
+                      onClick={() => focusQuestion(at)}
                     />
                   </li>
                 ))}
@@ -530,10 +534,7 @@ function ChoosePanel() {
                           data-answer-incomplete={invalid}
                           data-answer-error={invalid && showSubmitError}
                           className="flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset data-[answer-error=true]:bg-destructive/5"
-                          onClick={() => {
-                            changeQuestion(at);
-                            requestAnimationFrame(() => heading.current?.focus());
-                          }}
+                          onClick={() => focusQuestion(at)}
                         >
                           <span
                             aria-hidden="true"
@@ -624,10 +625,7 @@ function ChoosePanel() {
                   variant="outline"
                   className={index === 0 && !reviewing ? 'invisible' : undefined}
                   disabled={(index === 0 && !reviewing) || submission.pending}
-                  onClick={() => {
-                    changeQuestion(reviewing ? index : index - 1);
-                    requestAnimationFrame(() => heading.current?.focus());
-                  }}
+                  onClick={() => focusQuestion(reviewing ? index : index - 1)}
                 >
                   {t('Previous')}
                 </Button>

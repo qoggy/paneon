@@ -35,7 +35,8 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${service.descriptor.port}/panels/${panel.instanceId}`);
   const frame = page.frameLocator('iframe');
-  await frame.getByRole('heading', { name: 'Annotation editor acceptance' }).waitFor();
+  const heading = frame.getByRole('heading', { name: 'Annotation editor acceptance' });
+  await heading.waitFor();
   // Rerendering a configured page keeps exactly one built-in surface and entry.
   assert.equal(await frame.locator('[data-annotation-surface]').count(), 1);
   const button = (name) => frame.getByRole('button', { name, exact: true });
@@ -142,7 +143,7 @@ try {
     assert.equal((await events()).events.length, 0);
     await menu.hover();
     assert.equal(await menu.isVisible(), true);
-    await page.mouse.move(1050, 700);
+    await heading.hover();
     await menu.waitFor({ state: 'hidden' });
     await menuTrigger.focus();
     await page.keyboard.press('Enter');
