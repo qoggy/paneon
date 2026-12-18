@@ -9,15 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Review MySQL and PostgreSQL schemas in custom pages with `SchemaReview`. Explore table and column relationships, inspect fields, constraints and indexes, and annotate details or the original DDL. Provide a baseline to compare schema snapshots in a combined view, inspect each snapshot separately, or open the DDL diff.
 - Refresh File Review and Diff Review to reread files from disk. File Review also rescans directories, and existing annotations still open the snapshots they refer to.
 - See added and removed line counts in the diff toolbar.
+- Add actions such as context menus to custom `Tree` leaf rows with `wrapLeafRow`.
 
 ### Changed
 
+- Wrap long lines by default in `DiffView`, Diff Review, and Git Review. Set `defaultWrap={false}` in custom `DiffView` components to start with horizontal scrolling.
+- Preview long YAML frontmatter above the Markdown body. Use **Show all** to expand it and **Show less** to return to the preview. Opening an annotation inside the hidden content expands it automatically.
+- Apply shadcn's Nova styles to shared controls and update layouts across built-in panels, including Git Review's branch tree and repository dialogs.
 - Align the file list toolbar and search field with the diff header in Diff Review and Git Review's working-changes view.
+- Show **Reset view** beside **Filters** in Table when a filter or sort is active. Search has its own clear button.
 
 ### Fixed
 
+- Prevent Choose's answer summary from stealing keyboard focus from an answer row during navigation.
+- Align block annotation buttons with the first changed line in single-column diffs, and scroll to the selected text when locating annotations on wrapped lines.
+- Keep the split view in place while Git Review loads an uncached file, and show read errors in the diff pane.
 - Restore bullets in Markdown unordered lists, including nested lists.
 - Apply responsive and state variants in custom pages when the base utility is also used by a built-in component, such as `flex-col md:flex-row`.
 - Generate theme color utilities in custom pages, such as `bg-primary/15` and `bg-sidebar-accent`, even when no built-in component uses them.
