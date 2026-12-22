@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import type { ELK, ElkNode, ElkPort } from 'elkjs/lib/elk-api';
 import { Button } from '../button';
 import { Spinner } from '../spinner';
@@ -15,10 +15,12 @@ import {
 
 import type { SchemaStage as GraphStage } from './types';
 import { edgeLabel, linearPath, placeLinearGraph } from './chain-layout';
+import { GraphViewport } from './graph-viewport';
 import { schemaStageLabels, useReviewLanguage } from './review-language';
 
 let engine: Promise<ELK> | undefined;
 const CARD_WIDTH = 168;
+const MAX_TABLE_NAME_WIDTH = 220;
 const HEADER_HEIGHT = 43;
 const ROW_HEIGHT = 20;
 const FRAME_PADDING = 2;
@@ -26,6 +28,34 @@ const HORIZONTAL_LAYOUT_MAX_WIDTH = 850;
 type FieldStyle = { label: string; bracket?: 'start' | 'middle' | 'end' };
 type PortSide = 'EAST' | 'WEST';
 const graphButtonHover = 'hover:bg-background hover:text-foreground dark:hover:bg-input/30';
+
+// Place heavily connected tables first, then visit their neighbors. This gives
+// the layered layout shorter paths than orienting edges by the order of the DDL.
+function orderTables(names: string[], relations: GraphSnapshot['relations']) {
+  const neighbors = new Map(names.map((name) => [name, new Set<string>()]));
+  for (const { from, to } of relations) {
+    const a = splitEndpoint(from).table;
+    const b = splitEndpoint(to).table;
+    if (a === b) continue;
+    neighbors.get(a)!.add(b);
+    neighbors.get(b)!.add(a);
+  }
+  const byDegree = (a: string, b: string) =>
+    neighbors.get(b)!.size - neighbors.get(a)!.size || a.localeCompare(b);
+  const remaining = new Set(names);
+  const ordered: string[] = [];
+  for (const root of [...names].sort(byDegree)) {
+    if (!remaining.delete(root)) continue;
+    const queue = [root];
+    for (const name of queue) {
+      ordered.push(name);
+      for (const neighbor of [...neighbors.get(name)!].sort(byDegree)) {
+        if (remaining.delete(neighbor)) queue.push(neighbor);
+      }
+    }
+  }
+  return ordered;
+}
 
 function identifierWidth(value: string, ascii: number) {
   return [...value].reduce(
@@ -98,6 +128,9 @@ function buildGraph(
   const content = diagramContent(snapshot);
   const { tables, links, rows: rowsByTable } = content;
   const columns = [...tables.keys()];
+  const order = new Map(
+    orderTables(columns, [...links.values()]).map((name, index) => [name, index]),
+  );
   const sizes = new Map(
     columns.map((id) => {
       const rows = rowsByTable.get(id)!;
@@ -106,7 +139,7 @@ function buildGraph(
         {
           width: Math.max(
             CARD_WIDTH,
-            identifierWidth(id, 8) + 28,
+            Math.min(MAX_TABLE_NAME_WIDTH, identifierWidth(id, 8) + 28),
             ...rows.map(
               ({ label, value, bracket }) =>
                 29 +
@@ -132,7 +165,7 @@ function buildGraph(
     const routes = [...links].map(([id, link]) => {
       const a = splitEndpoint(link.from).table;
       const b = splitEndpoint(link.to).table;
-      const forward = columns.indexOf(a) <= columns.indexOf(b);
+      const forward = order.get(a)! <= order.get(b)!;
       return {
         id,
         source: forward ? link.from : link.to,
@@ -184,11 +217,13 @@ function buildGraph(
         'elk.direction': direction,
         'elk.edgeRouting': 'ORTHOGONAL',
         'elk.spacing.nodeNode': '24',
-        'elk.layered.spacing.nodeNodeBetweenLayers': '12',
-        'elk.layered.nodePlacement.strategy': 'LINEAR_SEGMENTS',
+        'elk.layered.spacing.nodeNodeBetweenLayers': '18',
+        'elk.layered.spacing.edgeNodeBetweenLayers': '10',
+        'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+        'elk.aspectRatio': '1.5',
         'elk.padding': '[top=18,left=18,bottom=18,right=18]',
       },
-      children: columns.map((id) => ({
+      children: [...order.keys()].map((id) => ({
         id,
         ...sizes.get(id),
         layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
@@ -218,6 +253,24 @@ function buildGraph(
   };
 }
 
+function layoutCost(graph: ElkNode) {
+  const edges = graph.edges ?? [];
+  let wireLength = 0;
+  for (const edge of edges) {
+    for (const section of edge.sections ?? []) {
+      let previous = section.startPoint;
+      for (const point of [...(section.bendPoints ?? []), section.endPoint]) {
+        wireLength += Math.abs(point.x - previous.x) + Math.abs(point.y - previous.y);
+        previous = point;
+      }
+    }
+  }
+  // Compare each drawing in a landscape viewport and account for average
+  // wire length, so a narrower graph with long detours does not automatically win.
+  const extent = Math.max((graph.width ?? 0) / 1.5, graph.height ?? 0);
+  return extent + wireLength / Math.max(1, edges.length);
+}
+
 async function arrange(layout: ReturnType<typeof buildGraph>['layout']) {
   const elk = await (engine ??= import('elkjs/lib/elk.bundled.js').then(
     ({ default: Elk }) => new Elk(),
@@ -225,7 +278,7 @@ async function arrange(layout: ReturnType<typeof buildGraph>['layout']) {
   const horizontal = await elk.layout(layout('RIGHT'));
   if ((horizontal.width ?? 0) <= HORIZONTAL_LAYOUT_MAX_WIDTH) return horizontal;
   const vertical = await elk.layout(layout('DOWN'));
-  return (vertical.width ?? 0) < (horizontal.width ?? 0) ? vertical : horizontal;
+  return layoutCost(vertical) < layoutCost(horizontal) ? vertical : horizontal;
 }
 
 export function SchemaGraph({
@@ -451,23 +504,13 @@ function GraphCanvas({
   const { language, t } = useReviewLanguage();
   const unspecified = t('未标注');
   const { tables, links, linkedFields, rows: fields } = content;
-  const container = useRef<HTMLDivElement>(null);
-  const [available, setAvailable] = useState(0);
   const [hoveredField, setHoveredField] = useState<string>();
-  useEffect(() => {
-    const element = container.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setAvailable(entry.contentRect.width));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
   const lineStates = changes?.relations;
   const oldNames = stage === 'baseline' ? changes?.names : undefined;
   const relationIdentity =
     stage === 'baseline' ? (changes?.baselineRelationKey ?? relationKey) : relationKey;
-  const zoom = available && graph.width ? Math.max(0.88, Math.min(1, available / graph.width)) : 1;
-  const scrollsHorizontally = available > 0 && (graph.width ?? 0) * zoom > available + 1;
   const labelledNodes = new Map(graph.children?.map((node) => [node.id, node]));
+  const selectedNode = selectedTable ? labelledNodes.get(selectedTable) : undefined;
   const edges = graph.edges ?? [];
   const selectedLink = selectedRelation
     ? [...links.values()].find((link) => relationIdentity(link) === selectedRelation)
@@ -477,225 +520,222 @@ function GraphCanvas({
     if (
       (selectedLink?.from === from && selectedLink.to === to) ||
       hoveredField === from ||
-      hoveredField === to
+      hoveredField === to ||
+      (!selectedLink &&
+        !hoveredField &&
+        (splitEndpoint(from).table === selectedTable || splitEndpoint(to).table === selectedTable))
     ) {
       highlightedEdges.add(key);
     }
   }
 
   return (
-    <div
-      className="schema-review-graph-scroll"
-      ref={container}
-      role="region"
-      aria-label={label}
-      tabIndex={scrollsHorizontally ? 0 : undefined}
+    <GraphViewport
+      width={graph.width ?? 0}
+      height={graph.height ?? 0}
+      large={tables.size > 6}
+      label={label}
+      selectedNode={selectedNode}
       onPointerLeave={() => setHoveredField(undefined)}
+      style={
+        {
+          '--schema-review-graph-header-height': `${HEADER_HEIGHT}px`,
+          '--schema-review-graph-row-height': `${ROW_HEIGHT}px`,
+        } as CSSProperties
+      }
     >
-      <div
-        className="schema-review-graph-stage"
-        style={
-          {
-            width: graph.width,
-            height: graph.height,
-            zoom,
-            '--schema-review-graph-header-height': `${HEADER_HEIGHT}px`,
-            '--schema-review-graph-row-height': `${ROW_HEIGHT}px`,
-          } as CSSProperties
-        }
-      >
-        <svg className="schema-review-graph-wires" width={graph.width} height={graph.height}>
-          {edges.map((edge) => {
-            if (!edge.sections?.length) return null;
-            const relation = links.get(edge.id)!;
-            const identity = relationIdentity(relation);
-            const change = lineStates?.get(identity);
-            const count = relation.cardinality;
-            const previous = changes?.previousRelations.get(identity);
-            const showingTransition = !stage && change === 'modified' && !!previous;
-            const cardinalityChanged =
-              showingTransition &&
-              (count?.from !== previous?.cardinality?.from ||
-                count?.to !== previous?.cardinality?.to);
-            const countChange =
-              cardinalityChanged && edgeLabel(relation, true, previous, unspecified);
-            const foreignKeyRules = (['onDelete', 'onUpdate'] as const).flatMap((key) => {
-              const action = key === 'onDelete' ? 'ON DELETE' : 'ON UPDATE';
-              const before = previous?.foreignKey?.[key];
-              const current = relation.foreignKey?.[key];
-              if (showingTransition && before !== current) {
-                return [
-                  action + ' ' + (before ?? t('默认规则')) + ' → ' + (current ?? t('默认规则')),
-                ];
-              }
-              return current ? [action + ' ' + current] : [];
-            });
-            const description = [
-              cardinalityChanged
-                ? t('基数变化（按关联方向） {changes}', {
-                    changes: countChange ? countChange.text : unspecified,
-                  })
-                : change && t(changeLabels[change]),
-              !cardinalityChanged &&
-                (count
-                  ? t('{from} 的基数 {fromCount}，{to} 的基数 {toCount}', {
-                      from: relation.from,
-                      to: relation.to,
-                      fromCount: count.from,
-                      toCount: count.to,
-                    })
-                  : t('基数未标注')),
-              ...foreignKeyRules,
-            ]
-              .filter(Boolean)
-              .join(language === 'en' ? '. ' : '。');
-            const select = () => onSelect({ kind: 'relation', key: identity });
-            return (
-              <g
-                key={edge.id}
-                className="schema-review-edge-control"
-                role="button"
-                tabIndex={0}
-                aria-label={t('高亮关系 {from} → {to}', {
-                  from: relation.from,
-                  to: relation.to,
-                })}
-                aria-description={description}
-                aria-pressed={selectedRelation === identity}
-                onClick={select}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter' && event.key !== ' ') return;
-                  event.preventDefault();
-                  select();
-                }}
-              >
-                <title>{description}</title>
-                {edge.sections.map((section) => {
-                  const points = [
-                    section.startPoint,
-                    ...(section.bendPoints ?? []),
-                    section.endPoint,
-                  ]
-                    .map(({ x, y }) => `${x},${y}`)
-                    .join(' ');
-                  return (
-                    <g key={section.id} aria-hidden="true">
-                      <polyline
-                        className="schema-review-edge-stroke"
-                        points={points}
-                        data-active={highlightedEdges.has(edge.id)}
-                        data-change={change}
-                      />
-                      <polyline className="schema-review-edge-hit" points={points} />
-                    </g>
-                  );
-                })}
-              </g>
-            );
-          })}
-        </svg>
-        {[...tables].map(([name, table]) => {
-          const node = labelledNodes.get(name)!;
-          const rows = fields.get(name)!;
-          const tableName = oldNames?.table(name) ?? name;
-          const change = table.external ? undefined : changes?.tables.get(tableName);
-          return (
-            <Button
-              key={name}
-              variant="outline"
-              className={`schema-review-graph-card ${graphButtonHover}`}
-              style={{
-                left: node.x,
-                top: node.y,
-                width: node.width,
-                height: node.height,
-              }}
-              aria-label={t('查看 {name}', { name })}
-              aria-description={change && t(changeLabels[change])}
-              aria-pressed={selectedTable === name}
-              data-change={change}
-              onClick={() => onSelect({ kind: 'table', name })}
-            >
-              <span className="schema-review-graph-card-head">
-                <strong className="schema-review-change-text" data-change={change} title={name}>
-                  {name}
-                </strong>
-              </span>
-              <span className="schema-review-graph-fields">
-                {rows.map(({ label, value, bracket }) => {
-                  const field = `${name}.${value}`;
-                  const linked = linkedFields.has(field);
-                  const changedName = oldNames?.column(name, value) ?? value;
-                  const fieldChange = changes?.fields.get(tableName)?.get(changedName);
-                  return (
-                    <span
-                      key={value}
-                      data-graph-field={field}
-                      data-change={fieldChange}
-                      data-relation-endpoint={
-                        selectedLink?.from === field || selectedLink?.to === field
-                      }
-                      onPointerEnter={linked ? () => setHoveredField(field) : undefined}
-                      onPointerLeave={linked ? () => setHoveredField(undefined) : undefined}
-                    >
-                      <span className="schema-review-graph-field-role">{label}</span>
-                      {bracket && (
-                        <span
-                          className="schema-review-graph-key-bracket"
-                          data-key-bracket={bracket}
-                          aria-hidden="true"
-                        />
-                      )}
-                      <code
-                        className="schema-review-change-text"
-                        data-change={fieldChange}
-                        title={value}
-                      >
-                        {value}
-                      </code>
-                    </span>
-                  );
-                })}
-              </span>
-            </Button>
-          );
-        })}
-        <svg
-          className="schema-review-graph-ports"
-          width={graph.width}
-          height={graph.height}
-          aria-hidden="true"
-        >
-          {graph.children?.flatMap((node) =>
-            (node.ports ?? []).map((port) => {
-              const x = (node.x ?? 0) + (port.x ?? 0);
-              const y = (node.y ?? 0) + (port.y ?? 0);
-              const [, table, column] = JSON.parse(port.id) as [string, string, string];
-              const field = `${table}.${column}`;
-              return <circle key={port.id} cx={x} cy={y} r={3} data-field-port={field} />;
-            }),
-          )}
-        </svg>
+      <svg className="schema-review-graph-wires" width={graph.width} height={graph.height}>
         {edges.map((edge) => {
-          const label = edge.labels?.[0];
-          if (label?.x === undefined || label.y === undefined) return null;
+          if (!edge.sections?.length) return null;
+          const relation = links.get(edge.id)!;
+          const identity = relationIdentity(relation);
+          const change = lineStates?.get(identity);
+          const count = relation.cardinality;
+          const previous = changes?.previousRelations.get(identity);
+          const showingTransition = !stage && change === 'modified' && !!previous;
+          const cardinalityChanged =
+            showingTransition &&
+            (count?.from !== previous?.cardinality?.from ||
+              count?.to !== previous?.cardinality?.to);
+          const countChange =
+            cardinalityChanged && edgeLabel(relation, true, previous, unspecified);
+          const foreignKeyRules = (['onDelete', 'onUpdate'] as const).flatMap((key) => {
+            const action = key === 'onDelete' ? 'ON DELETE' : 'ON UPDATE';
+            const before = previous?.foreignKey?.[key];
+            const current = relation.foreignKey?.[key];
+            if (showingTransition && before !== current) {
+              return [
+                action + ' ' + (before ?? t('默认规则')) + ' → ' + (current ?? t('默认规则')),
+              ];
+            }
+            return current ? [action + ' ' + current] : [];
+          });
+          const description = [
+            cardinalityChanged
+              ? t('基数变化（按关联方向） {changes}', {
+                  changes: countChange ? countChange.text : unspecified,
+                })
+              : change && t(changeLabels[change]),
+            !cardinalityChanged &&
+              (count
+                ? t('{from} 的基数 {fromCount}，{to} 的基数 {toCount}', {
+                    from: relation.from,
+                    to: relation.to,
+                    fromCount: count.from,
+                    toCount: count.to,
+                  })
+                : t('基数未标注')),
+            ...foreignKeyRules,
+          ]
+            .filter(Boolean)
+            .join(language === 'en' ? '. ' : '。');
+          const select = () => onSelect({ kind: 'relation', key: identity });
           return (
-            <code
+            <g
               key={edge.id}
-              className="schema-review-edge-cardinality schema-review-change-text"
-              data-change={
-                lineStates?.get(relationIdentity(links.get(edge.id)!)) === 'modified'
-                  ? 'modified'
-                  : undefined
-              }
-              aria-hidden="true"
-              style={{ left: label.x, top: label.y, width: label.width }}
+              className="schema-review-edge-control"
+              role="button"
+              tabIndex={0}
+              aria-label={t('高亮关系 {from} → {to}', {
+                from: relation.from,
+                to: relation.to,
+              })}
+              aria-description={description}
+              aria-pressed={selectedRelation === identity}
+              onClick={select}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                select();
+              }}
             >
-              {label.text}
-            </code>
+              <title>{description}</title>
+              {edge.sections.map((section) => {
+                const points = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint]
+                  .map(({ x, y }) => `${x},${y}`)
+                  .join(' ');
+                return (
+                  <g key={section.id} aria-hidden="true">
+                    <polyline
+                      className="schema-review-edge-stroke"
+                      points={points}
+                      data-active={highlightedEdges.has(edge.id)}
+                      data-change={change}
+                    />
+                    <polyline className="schema-review-edge-hit" points={points} />
+                  </g>
+                );
+              })}
+            </g>
           );
         })}
-      </div>
-    </div>
+      </svg>
+      {[...tables].map(([name, table]) => {
+        const node = labelledNodes.get(name)!;
+        const rows = fields.get(name)!;
+        const tableName = oldNames?.table(name) ?? name;
+        const change = table.external ? undefined : changes?.tables.get(tableName);
+        return (
+          <Button
+            key={name}
+            variant="outline"
+            className={`schema-review-graph-card ${graphButtonHover}`}
+            style={{
+              left: node.x,
+              top: node.y,
+              width: node.width,
+              height: node.height,
+            }}
+            aria-label={t('查看 {name}', { name })}
+            aria-description={change && t(changeLabels[change])}
+            aria-pressed={selectedTable === name}
+            data-change={change}
+            onClick={() => onSelect({ kind: 'table', name })}
+          >
+            <span className="schema-review-graph-card-head">
+              <strong className="schema-review-change-text" data-change={change} title={name}>
+                {name.split(/(?<=[_.])/).map((part, index) => (
+                  <Fragment key={index}>
+                    {part}
+                    <wbr />
+                  </Fragment>
+                ))}
+              </strong>
+            </span>
+            <span className="schema-review-graph-fields">
+              {rows.map(({ label, value, bracket }) => {
+                const field = `${name}.${value}`;
+                const linked = linkedFields.has(field);
+                const changedName = oldNames?.column(name, value) ?? value;
+                const fieldChange = changes?.fields.get(tableName)?.get(changedName);
+                return (
+                  <span
+                    key={value}
+                    data-graph-field={field}
+                    data-change={fieldChange}
+                    data-relation-endpoint={
+                      selectedLink?.from === field || selectedLink?.to === field
+                    }
+                    onPointerEnter={linked ? () => setHoveredField(field) : undefined}
+                    onPointerLeave={linked ? () => setHoveredField(undefined) : undefined}
+                  >
+                    <span className="schema-review-graph-field-role">{label}</span>
+                    {bracket && (
+                      <span
+                        className="schema-review-graph-key-bracket"
+                        data-key-bracket={bracket}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <code
+                      className="schema-review-change-text"
+                      data-change={fieldChange}
+                      title={value}
+                    >
+                      {value}
+                    </code>
+                  </span>
+                );
+              })}
+            </span>
+          </Button>
+        );
+      })}
+      <svg
+        className="schema-review-graph-ports"
+        width={graph.width}
+        height={graph.height}
+        aria-hidden="true"
+      >
+        {graph.children?.flatMap((node) =>
+          (node.ports ?? []).map((port) => {
+            const x = (node.x ?? 0) + (port.x ?? 0);
+            const y = (node.y ?? 0) + (port.y ?? 0);
+            const [, table, column] = JSON.parse(port.id) as [string, string, string];
+            const field = `${table}.${column}`;
+            return <circle key={port.id} cx={x} cy={y} r={3} data-field-port={field} />;
+          }),
+        )}
+      </svg>
+      {edges.map((edge) => {
+        const label = edge.labels?.[0];
+        if (label?.x === undefined || label.y === undefined) return null;
+        return (
+          <code
+            key={edge.id}
+            className="schema-review-edge-cardinality schema-review-change-text"
+            data-change={
+              lineStates?.get(relationIdentity(links.get(edge.id)!)) === 'modified'
+                ? 'modified'
+                : undefined
+            }
+            aria-hidden="true"
+            style={{ left: label.x, top: label.y, width: label.width }}
+          >
+            {label.text}
+          </code>
+        );
+      })}
+    </GraphViewport>
   );
 }

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Expand `SchemaReview` relationship diagrams in a large interactive viewer. Use the compact toolbar in either view to zoom, fit the whole diagram, or locate the selected table, and drag the canvas to explore relationships.
+
+### Changed
+
+- Arrange `SchemaReview` diagrams more compactly with shorter connection paths, wrap long table names, and highlight relationships connected to the selected table.
+
 ## [0.10.0] - 2026-12-21
 
 ### Added
@@ -247,7 +255,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automatic source reload, restoration of stored pages on demand, limits on resident page resources, and cleanup of obsolete generated files.
 - Runnable explanation examples for dining philosophers and Sentinel's sliding window, plus a read-only GitHub pull request workspace using the local `gh` CLI.
 
-[unreleased]: https://github.com/qoggy/paneon/compare/v0.10.0...0.10.x
+[unreleased]: https://github.com/qoggy/paneon/compare/v0.10.0...develop
 [0.10.0]: https://github.com/qoggy/paneon/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/qoggy/paneon/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/qoggy/paneon/compare/v0.7.1...v0.8.0

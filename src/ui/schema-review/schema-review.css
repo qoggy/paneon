@@ -229,23 +229,94 @@
   color: var(--muted-foreground);
 }
 
-.schema-review-graph-scroll {
-  overflow: auto;
+.schema-review-graph-frame {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 11px;
+  background: var(--background);
+}
+
+.schema-review-graph-scroll {
+  overflow: auto;
   background: var(--schema-review-canvas);
   background-image: radial-gradient(var(--schema-review-grid-dot) 1px, transparent 1px);
   background-size: 18px 18px;
 }
 
+.schema-review-graph-scroll[data-bounded] {
+  height: min(70dvh, 52rem);
+}
+
+.schema-review-graph-scroll[data-scrollable] {
+  cursor: grab;
+}
+
+.schema-review-graph-scroll[data-dragging],
+.schema-review-graph-scroll[data-dragging] * {
+  cursor: grabbing;
+  user-select: none;
+}
+
 .schema-review-graph-scroll:focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
+}
+
+.schema-review-graph-navigation {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+
+.schema-review-graph-viewer .schema-review-graph-frame {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.schema-review-graph-viewer .schema-review-graph-navigation {
+  padding: 8px 12px;
+}
+
+.schema-review-graph-viewer .schema-review-graph-scroll[data-bounded] {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+.schema-review-zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.schema-review-zoom-controls span {
+  min-width: 3rem;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.schema-review-graph-positioner {
+  display: grid;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  place-items: center;
 }
 
 .schema-review-graph-stage {
   position: relative;
-  margin-inline: auto;
 }
 
 .schema-review-graph-wires,
@@ -281,9 +352,10 @@
   padding: 0;
   white-space: normal;
   overflow: hidden;
-  box-shadow: none;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
   text-align: left;
   border-radius: 10px;
+  cursor: pointer;
 }
 
 .schema-review-graph-card-head {
@@ -314,8 +386,13 @@
 }
 
 .schema-review-graph-card-head strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-size: 13px;
   font-weight: 650;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .schema-review-graph-card-head code {
@@ -324,7 +401,8 @@
 }
 
 .schema-review-graph-stage button.schema-review-graph-card[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--border), var(--foreground) 55%);
+  border-color: var(--schema-review-wire);
+  box-shadow: 0 0 0 1px var(--schema-review-wire);
 }
 
 .schema-review-graph-fields {
@@ -537,4 +615,5 @@
 .schema-review-edge-stroke[data-active='true'],
 .schema-review-edge-control:is(:hover, :focus-visible) .schema-review-edge-stroke {
   stroke: color-mix(in srgb, var(--schema-review-edge-color), var(--foreground) 35%);
+  stroke-width: 2.4;
 }

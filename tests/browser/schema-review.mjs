@@ -9,10 +9,34 @@ import { brokerage, singleTable, tickets } from '../schema-review-fixtures.ts';
 import { annotationTools, selectAnnotationText, submitAnnotations } from './annotation-tools.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'paneon-schema-review-'));
+const tableNames = Array.from({ length: 16 }, (_, i) => `workflow_configuration_${i}`);
+const dense = {
+  dialect: 'postgres',
+  proposed: {
+    ddl: tableNames
+      .map(
+        (name) =>
+          `CREATE TABLE ${name} (id bigint PRIMARY KEY, parent_id bigint, owner_id bigint);`,
+      )
+      .join('\n'),
+    relations: [
+      ...tableNames.slice(1).flatMap((name, i) => [
+        { from: `${name}.parent_id`, to: `${tableNames[i]}.id` },
+        { from: `${name}.owner_id`, to: `${tableNames[0]}.id` },
+      ]),
+      {
+        from: `${tableNames[0]}.parent_id`,
+        to: `${tableNames[0]}.id`,
+        cardinality: { from: '0..N', to: '0..1' },
+      },
+    ],
+  },
+};
 const cases = {
   tickets,
   brokerage,
   singleTable,
+  dense,
   invalid: { dialect: 'postgres', proposed: { ddl: 'CREATE TABLE broken (' } },
 };
 let service, browser;
@@ -265,6 +289,103 @@ try {
     /Brokerage account number/,
   );
 
+  await page.setViewportSize({ width: 1320, height: 920 });
+  await button('dense').click();
+  const diagram = component.getByRole('region', { name: '待审关系图', exact: true });
+  await diagram.locator('.schema-review-graph-card').last().waitFor();
+  assert.equal(await diagram.locator('.schema-review-graph-card').count(), tableNames.length);
+  assert.equal(await diagram.getByRole('button', { name: /^高亮关系 / }).count(), 31);
+  const fitBounds = () =>
+    diagram.evaluate((element) => {
+      const drawing = element.querySelector('.schema-review-graph-stage').getBoundingClientRect();
+      return {
+        zoom: Number(element.querySelector('.schema-review-graph-stage').style.zoom),
+        width: drawing.width,
+        height: drawing.height,
+        clientWidth: element.clientWidth,
+        clientHeight: element.clientHeight,
+        scrollWidth: element.scrollWidth,
+        scrollHeight: element.scrollHeight,
+      };
+    });
+  const fit = await fitBounds();
+  assert.ok(fit.zoom < 1);
+  assert.ok(fit.width <= fit.clientWidth + 1 && fit.height <= fit.clientHeight + 1);
+  assert.ok(fit.scrollWidth <= fit.clientWidth + 1 && fit.scrollHeight <= fit.clientHeight + 1);
+  await button('放大').click();
+  assert.ok((await fitBounds()).zoom > fit.zoom);
+  await button('缩小').click();
+  assert.ok(Math.abs((await fitBounds()).zoom - fit.zoom) < 0.01);
+  const selected = diagram.getByRole('button', { name: `查看 ${tableNames[12]}`, exact: true });
+  await selected.click();
+  await heading(tableNames[12]).waitFor();
+  await button('定位当前表').click();
+  assert.ok((await fitBounds()).zoom >= 1);
+  const selectedBox = await selected.boundingBox();
+  const diagramBox = await diagram.boundingBox();
+  assert.ok(selectedBox.x >= diagramBox.x && selectedBox.y >= diagramBox.y);
+  assert.ok(selectedBox.x + selectedBox.width <= diagramBox.x + diagramBox.width + 1);
+  assert.ok(selectedBox.y + selectedBox.height <= diagramBox.y + diagramBox.height + 1);
+  const pan = await diagram.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    for (let y = bounds.top + 12; y < bounds.bottom - 12; y += 24) {
+      for (let x = bounds.left + 12; x < bounds.right - 12; x += 24) {
+        const target = element.ownerDocument.elementFromPoint(x, y);
+        if (target && element.contains(target) && !target.closest('button, [role="button"]')) {
+          return {
+            x: x - bounds.left,
+            y: y - bounds.top,
+            dx: element.scrollLeft > 100 ? 90 : -90,
+            before: element.scrollLeft,
+          };
+        }
+      }
+    }
+  });
+  assert.ok(pan);
+  await page.mouse.move(diagramBox.x + pan.x, diagramBox.y + pan.y);
+  await page.mouse.down();
+  await page.mouse.move(diagramBox.x + pan.x + pan.dx, diagramBox.y + pan.y, { steps: 8 });
+  await page.mouse.up();
+  assert.ok(Math.abs((await diagram.evaluate((element) => element.scrollLeft)) - pan.before) > 60);
+  await button('适应画布').click();
+  assert.ok(Math.abs((await fitBounds()).zoom - fit.zoom) < 0.01);
+
+  const expand = button('展开图表');
+  await expand.click();
+  const viewer = frame.getByRole('dialog', { name: '待审关系图', exact: true });
+  const expanded = viewer.getByRole('region', { name: '待审关系图', exact: true });
+  await expanded.waitFor();
+  assert.ok((await expanded.boundingBox()).width > diagramBox.width + 300);
+  assert.equal(await expanded.locator('.schema-review-graph-card').count(), tableNames.length);
+  assert.equal(await expanded.getByRole('button', { name: /^高亮关系 / }).count(), 31);
+  const readExpandedZoom = () =>
+    expanded
+      .locator('.schema-review-graph-stage')
+      .evaluate((element) => Number(element.style.zoom));
+  const expandedFit = await readExpandedZoom();
+  assert.ok(expandedFit > fit.zoom);
+  const zoomIn = viewer.getByRole('button', { name: '放大', exact: true });
+  await zoomIn.click();
+  assert.ok((await readExpandedZoom()) > expandedFit);
+  await viewer.getByRole('button', { name: '适应画布', exact: true }).click();
+  assert.ok(Math.abs((await readExpandedZoom()) - expandedFit) < 0.01);
+  const expandedTable = expanded.getByRole('button', {
+    name: `查看 ${tableNames[3]}`,
+    exact: true,
+  });
+  await expandedTable.click();
+  assert.equal(await expandedTable.getAttribute('aria-pressed'), 'true');
+  await zoomIn.focus();
+  await page.keyboard.press('Escape');
+  await viewer.waitFor({ state: 'hidden' });
+  await heading(tableNames[3]).waitFor();
+  assert.ok(await expand.evaluate((element) => element === document.activeElement));
+  assert.ok(Math.abs((await fitBounds()).zoom - fit.zoom) < 0.01);
+  await expand.click();
+  await viewer.getByRole('button', { name: '关闭大图', exact: true }).click();
+  await viewer.waitFor({ state: 'hidden' });
+
   await button('invalid').click();
   await component.getByRole('alert').getByText('DDL 解析失败', { exact: true }).waitFor();
   assert.equal((await setLanguage('en')).statusCode, 200);
@@ -302,7 +423,7 @@ try {
     );
   }
   console.log(
-    'SchemaReview browser passed: DDL and field diffs, relation highlighting, resizing, version selection, annotations, 30 columns, MySQL, and localization.',
+    'SchemaReview browser passed: DDL and field diffs, relation highlighting, resizing, expanded diagram navigation, version selection, annotations, 30 columns, MySQL, and localization.',
   );
 } finally {
   await browser?.close();
