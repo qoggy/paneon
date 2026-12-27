@@ -87,6 +87,7 @@ const browserScripts = [
   'diff-wrap',
   'diff-scrollbars',
   'diff-annotations',
+  'json-schema',
   'schema-review',
   'diff-highlighting',
   'markdown-highlighting',

@@ -1,5 +1,7 @@
 import type { Parser } from '@dbml/core';
 import {
+  normalizePublicEndpoint,
+  normalizePublicTable,
   relationKey,
   splitEndpoint,
   type GraphInput,
@@ -431,17 +433,6 @@ function parseSnapshot(
     parsedSnapshots.delete(oldest);
   }
   return result;
-}
-
-function normalizePublicTable(name: string, known: Set<string>, dialect: Dialect) {
-  const short = name.startsWith('public.') ? name.slice('public.'.length) : name;
-  return dialect === 'postgres' && !known.has(name) && known.has(short) ? short : name;
-}
-
-function normalizePublicEndpoint(value: string, known: Set<string>, dialect: Dialect) {
-  if (!value.includes('.')) return value;
-  const { table, column } = splitEndpoint(value);
-  return `${normalizePublicTable(table, known, dialect)}.${column}`;
 }
 
 export function convertDdl(

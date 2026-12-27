@@ -93,6 +93,12 @@ export type DiffViewProps<TRef = JsonValue> = {
 };
 /** Display needs no provider; supplying side references joins the page annotation session. */
 export function DiffView<TRef = JsonValue>(props: DiffViewProps<TRef>) {
+  return <DiffViewContent {...props} />;
+}
+
+// A containing review may only open the right panel. The diff then reveals folded lines.
+type DiffContentProps<TRef> = DiffViewProps<TRef> & { locateAfterAdapter?: boolean };
+export function DiffViewContent<TRef>(props: DiffContentProps<TRef>) {
   return props.annotationTargets?.old !== undefined ||
     props.annotationTargets?.new !== undefined ? (
     <AnnotatedDiffView {...props} />
@@ -100,7 +106,7 @@ export function DiffView<TRef = JsonValue>(props: DiffViewProps<TRef>) {
     <StringDiffView {...props} />
   );
 }
-function AnnotatedDiffView<TRef>(props: DiffViewProps<TRef>) {
+function AnnotatedDiffView<TRef>(props: DiffContentProps<TRef>) {
   const feedback = useAnnotations<TRef>();
   return <StringDiffView {...props} feedback={feedback} />;
 }
@@ -109,6 +115,7 @@ function AnnotatedDiffView<TRef>(props: DiffViewProps<TRef>) {
 function StringDiffView<TRef>({
   ref,
   annotationTargets,
+  locateAfterAdapter,
   model: supplied,
   oldText,
   newText,
@@ -123,7 +130,7 @@ function StringDiffView<TRef>({
   onCollapse,
   layout = 'document',
   feedback,
-}: DiffViewProps<TRef> & { feedback?: ReturnType<typeof useAnnotations<TRef>> }) {
+}: DiffContentProps<TRef> & { feedback?: ReturnType<typeof useAnnotations<TRef>> }) {
   const sourceId = useId();
   const [wrap, setWrap] = useState(defaultWrap);
   const [mode, setMode] = useState(defaultMode);
@@ -369,6 +376,7 @@ function StringDiffView<TRef>({
             ref: target,
             source,
             segments,
+            locateAfterAdapter,
             locate: (target) =>
               reveal(
                 target.text
@@ -392,7 +400,17 @@ function StringDiffView<TRef>({
       observer.disconnect();
       removers.forEach((remove) => remove());
     };
-  }, [targets, model, unified, expanded, registerText, presentation, reveal, highlightingReady]);
+  }, [
+    targets,
+    model,
+    unified,
+    expanded,
+    registerText,
+    presentation,
+    reveal,
+    highlightingReady,
+    locateAfterAdapter,
+  ]);
   function code(side: 'old' | 'new', cell: DiffCell, oldContext?: DiffLine) {
     const { line, kind, spans } = cell;
     const changed = kind !== 'context';

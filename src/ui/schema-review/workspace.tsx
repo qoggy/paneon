@@ -1,4 +1,5 @@
 import {
+  Fragment,
   createContext,
   useContext,
   useEffect,
@@ -11,13 +12,16 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import { ChevronDownIcon } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '../alert';
 import { AnnotationText } from '../annotation';
 import { Button } from '../button';
 import { CodeBlock } from '../code-block';
 import { DiffView } from '../diff';
+import type { SchemaDetailHandle } from './schema-pair';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '../resizable';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../table';
+import { ColumnDetailView, ChangedText } from './column-detail';
 import {
   changeLabels,
   compareEntries,
@@ -25,6 +29,7 @@ import {
   graphTables,
   mergeEntries,
   mergeSnapshots,
+  snapshotColumns,
   type GraphChanges,
   type GraphHit,
   type GraphInput,
@@ -33,6 +38,7 @@ import {
 import { schemaStageLabels, useReviewLanguage } from './review-language';
 import { SchemaGraph } from './schema-graph';
 import type {
+  ColumnDetail,
   SchemaReviewHandle,
   SchemaReviewLocation,
   SchemaReviewProps,
@@ -43,6 +49,19 @@ type GraphView = 'merged' | 'comparison';
 type DdlView = Stage | 'diff';
 type DetailLocation = Extract<SchemaReviewLocation, { table: string }>;
 type Selection = Pick<DetailLocation, 'table' | 'stage' | 'view'>;
+
+type DetailTab = 'enum' | 'example' | 'schema';
+
+function initialDetailTab(detail?: ColumnDetail): DetailTab | undefined {
+  if (!detail) return;
+  if ('enum' in detail) return detail.enum.length ? 'enum' : undefined;
+  if (detail.json.example !== undefined) return 'example';
+  if (detail.json.schema !== undefined) return 'schema';
+}
+
+function detailKey({ stage, table }: Selection, column: string) {
+  return JSON.stringify([stage, table, column]);
+}
 
 const AnnotationTarget = createContext<((location: SchemaReviewLocation) => unknown) | undefined>(
   undefined,
@@ -71,7 +90,6 @@ function InlineDiff({
   after?: string;
   target: DetailLocation;
 }) {
-  const { t } = useReviewLanguage();
   const annotationTarget = useContext(AnnotationTarget);
   function text(value: string | undefined, version?: DetailLocation['version']) {
     if (!value || !annotationTarget) return value;
@@ -82,13 +100,7 @@ function InlineDiff({
     );
   }
   if (before === after) return <>{text(after)}</>;
-  return (
-    <span className="schema-review-inline-diff schema-review-change-text" data-change="modified">
-      <del>{text(before, 'before') || '—'}</del>
-      <span aria-label={t('改为')}>→</span>
-      <ins>{text(after, 'after') || '—'}</ins>
-    </span>
-  );
+  return <ChangedText before={text(before, 'before')} after={text(after, 'after')} />;
 }
 
 type Column = NonNullable<GraphTable['columns']>[number];
@@ -341,16 +353,30 @@ export function SchemaReviewWorkspace({
   reviewRef,
 }: {
   input: GraphInput;
-  source: Pick<SchemaReviewProps, 'proposed' | 'baseline'>;
+  source: Pick<SchemaReviewProps, 'dialect' | 'proposed' | 'baseline'>;
   notices: string[];
   error?: string;
   annotationTarget?: (location: SchemaReviewLocation) => unknown;
   reviewRef?: Ref<SchemaReviewHandle>;
 }) {
   const { t } = useReviewLanguage();
+  const columns = useMemo(
+    () => ({
+      baseline: snapshotColumns(source.baseline?.columns, input.baseline, source.dialect),
+      proposed: snapshotColumns(source.proposed.columns, input.proposed, source.dialect),
+    }),
+    [
+      source.baseline?.columns,
+      source.proposed.columns,
+      source.dialect,
+      input.baseline,
+      input.proposed,
+    ],
+  );
   const changes = useMemo(
-    () => input.baseline && compareSnapshots(input.baseline, input.proposed, input.renames),
-    [input.baseline, input.proposed, input.renames],
+    () =>
+      input.baseline && compareSnapshots(input.baseline, input.proposed, input.renames, columns),
+    [input.baseline, input.proposed, input.renames, columns],
   );
   const tablesByStage = useMemo(
     () => ({
@@ -366,6 +392,12 @@ export function SchemaReviewWorkspace({
   const [selectedRelation, setSelectedRelation] = useState<string>();
   const [graphView, setGraphView] = useState<GraphView>('merged');
   const [reviewDdl, setReviewDdl] = useState<DdlView | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, DetailTab | undefined>>({});
+  const schemas = useRef(new Map<string, SchemaDetailHandle>());
+  function displayDetail(key: string, tab?: DetailTab) {
+    setExpanded((current) => ({ ...current, [key]: tab }));
+  }
+
   const ddlHeading = useRef<HTMLHeadingElement>(null);
   const ddlTrigger = useRef<HTMLButtonElement>(null);
   const graph = useMemo(
@@ -382,9 +414,19 @@ export function SchemaReviewWorkspace({
       : undefined;
   useImperativeHandle(reviewRef, () => ({
     async reveal(location) {
+      let schemaTarget:
+        { key: string; pointer: string; version?: DetailLocation['version'] } | undefined;
       if ('ddl' in location) {
         setReviewDdl(location.comparison ? 'diff' : location.ddl);
       } else {
+        // Reopen just the annotated field and its tab, leaving other fields untouched.
+        const [kind, column, part, ...path] = location.item.split(':');
+        if (kind === 'detail' && (part === 'enum' || part === 'example' || part === 'schema')) {
+          const key = detailKey(location, column);
+          displayDetail(key, part);
+          if (part === 'schema')
+            schemaTarget = { key, pointer: path.join(':'), version: location.version };
+        }
         setGraphView(location.view);
         setRequestedTable({ name: location.table, stage: location.stage });
         setSelectedRelation(undefined);
@@ -393,6 +435,11 @@ export function SchemaReviewWorkspace({
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       );
+      if (schemaTarget) {
+        await schemas.current
+          .get(schemaTarget.key)
+          ?.reveal({ pointer: schemaTarget.pointer, version: schemaTarget.version });
+      }
     },
   }));
 
@@ -436,10 +483,30 @@ export function SchemaReviewWorkspace({
   const fieldChanges = changes?.fields.get(tableName);
   const wholeTableChange = change === 'added' || change === 'removed' ? change : undefined;
   const oldFields = new Map(previousFields.map((column) => [oldFieldName(column), column]));
-  const showDescriptions = fields.some(
-    (column) => column.description || oldFields.get(fieldName(column))?.description,
-  );
-  const scrollFields = fields.length > 14;
+  const rows = fields.map((column) => {
+    const fieldChange = fieldChanges?.get(fieldName(column));
+    const removed = !comparison && fieldChange === 'removed';
+    const snapshot = removed ? columns.baseline : columns[stage];
+    const path = (removed ? baselineName : selection.table) + '.' + column.name;
+    const detail = snapshot?.[path];
+    const name = encodeURIComponent(column.name);
+    const key = detailKey(selection, name);
+    const delta = comparison ? undefined : changes?.details.get(path);
+    const tab =
+      delta?.kind === 'enum'
+        ? 'enum'
+        : delta?.kind === 'json' && delta.previous.example === undefined
+          ? 'schema'
+          : initialDetailTab(detail);
+    const active = tab && expanded[key];
+    return { column, fieldChange, path, detail, delta, name, key, tab, active };
+  });
+  const hasDetails = rows.some(({ tab }) => tab);
+  const showDescriptions =
+    hasDetails ||
+    fields.some((column) => column.description || oldFields.get(fieldName(column))?.description);
+  // Keep the same scroll container when a long inline detail opens or closes.
+  const scrollFields = fields.length > 14 && !hasDetails;
   const ddl = { proposed: source.proposed.ddl, baseline: source.baseline?.ddl };
   const comparingDdl = reviewDdl === 'diff' && ddl.baseline !== undefined;
   const originalStage = reviewDdl === 'diff' ? null : reviewDdl;
@@ -606,6 +673,7 @@ export function SchemaReviewWorkspace({
                   >
                     <Table
                       className="schema-review-field-table"
+                      data-details={hasDetails ? '' : undefined}
                       data-snapshot={comparison ? stage : undefined}
                     >
                       <colgroup>
@@ -621,54 +689,124 @@ export function SchemaReviewWorkspace({
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {fields.map((column) => {
-                          const fieldChange = fieldChanges?.get(fieldName(column));
-                          const previous =
-                            fieldChange === 'modified'
-                              ? oldFields.get(fieldName(column))
-                              : undefined;
-                          return (
-                            <TableRow key={column.name} data-change={fieldChange}>
-                              <TableCell>
-                                <code
-                                  className="schema-review-change-text"
+                        {rows.map(
+                          ({
+                            column,
+                            fieldChange,
+                            path,
+                            detail,
+                            delta,
+                            name,
+                            key,
+                            tab,
+                            active,
+                          }) => {
+                            const label =
+                              detail && 'enum' in detail
+                                ? t('枚举 {count}', { count: String(detail.enum.length) })
+                                : 'JSON';
+                            const previous =
+                              fieldChange === 'modified'
+                                ? oldFields.get(fieldName(column))
+                                : undefined;
+                            return (
+                              <Fragment key={key}>
+                                <TableRow
                                   data-change={fieldChange}
+                                  data-expanded={active ? '' : undefined}
                                 >
-                                  <InlineDiff
-                                    before={previous?.name ?? column.name}
-                                    after={column.name}
-                                    target={{
-                                      ...selection,
-                                      item: `column:${column.name}:name`,
-                                    }}
-                                  />
-                                </code>
-                                {fieldChange && (
-                                  <span className="sr-only">{t(changeLabels[fieldChange])}</span>
+                                  <TableCell>
+                                    <code
+                                      className="schema-review-change-text"
+                                      data-change={fieldChange}
+                                    >
+                                      <InlineDiff
+                                        before={previous?.name ?? column.name}
+                                        after={column.name}
+                                        target={{
+                                          ...selection,
+                                          item: `column:${column.name}:name`,
+                                        }}
+                                      />
+                                    </code>
+                                    {fieldChange && (
+                                      <span className="sr-only">
+                                        {t(changeLabels[fieldChange])}
+                                      </span>
+                                    )}
+                                  </TableCell>
+                                  <TableCell>
+                                    <FieldType
+                                      column={column}
+                                      previous={previous}
+                                      selection={selection}
+                                    />
+                                  </TableCell>
+                                  {showDescriptions && (
+                                    <TableCell>
+                                      {tab && (
+                                        <Button
+                                          size="xs"
+                                          className="schema-review-column-trigger"
+                                          variant={active ? 'default' : 'outline'}
+                                          aria-label={path + ' ' + label}
+                                          aria-expanded={!!active}
+                                          onClick={() =>
+                                            displayDetail(key, active ? undefined : tab)
+                                          }
+                                        >
+                                          {label}
+                                          <ChevronDownIcon
+                                            aria-hidden
+                                            className={active ? 'rotate-180' : undefined}
+                                          />
+                                        </Button>
+                                      )}
+                                      <InlineDiff
+                                        before={
+                                          previous ? previous.description : column.description
+                                        }
+                                        after={column.description}
+                                        target={{
+                                          ...selection,
+                                          item: `column:${column.name}:description`,
+                                        }}
+                                      />
+                                    </TableCell>
+                                  )}
+                                </TableRow>
+                                {active && detail && (
+                                  <TableRow className="schema-review-column-detail">
+                                    <TableCell colSpan={3}>
+                                      <ColumnDetailView
+                                        detail={detail}
+                                        delta={delta}
+                                        path={path}
+                                        showSchema={active === 'schema'}
+                                        onShowSchema={(show) =>
+                                          displayDetail(key, show ? 'schema' : 'example')
+                                        }
+                                        annotationTarget={
+                                          annotationTarget &&
+                                          ((item, version) =>
+                                            annotationTarget({
+                                              ...(version && { version }),
+                                              ...selection,
+                                              item: `detail:${name}:${item}`,
+                                            }))
+                                        }
+                                        schemaRef={(handle) => {
+                                          if (handle) schemas.current.set(key, handle);
+                                          else schemas.current.delete(key);
+                                        }}
+                                      />
+                                    </TableCell>
+                                  </TableRow>
                                 )}
-                              </TableCell>
-                              <TableCell>
-                                <FieldType
-                                  column={column}
-                                  previous={previous}
-                                  selection={selection}
-                                />
-                              </TableCell>
-                              {showDescriptions && (
-                                <TableCell>
-                                  <InlineDiff
-                                    before={previous ? previous.description : column.description}
-                                    after={column.description}
-                                    target={{
-                                      ...selection,
-                                      item: `column:${column.name}:description`,
-                                    }}
-                                  />
-                                </TableCell>
-                              )}
-                            </TableRow>
-                          );
-                        })}
+                              </Fragment>
+                            );
+                          },
+                        )}
                       </TableBody>
                     </Table>
                   </div>

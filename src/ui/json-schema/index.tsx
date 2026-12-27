@@ -13,7 +13,7 @@ export function JsonSchema<TRef = JsonValue>(props: JsonSchemaProps<TRef>) {
   return (
     <Suspense
       fallback={
-        <div data-slot="json-schema" className={cn('min-w-0 p-4 pl-12', props.className)}>
+        <div data-slot="json-schema" className={cn('min-w-0 p-2', props.className)}>
           <Spinner aria-label="Loading JSON Schema" />
         </div>
       }

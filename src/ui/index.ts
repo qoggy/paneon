@@ -70,6 +70,7 @@ export type { ResizablePanelGroupHandle } from './resizable';
 
 export { SchemaReview } from './schema-review';
 export type {
+  ColumnDetail,
   SchemaRelationship,
   SchemaRename,
   SchemaReviewHandle,

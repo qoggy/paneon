@@ -243,3 +243,59 @@ void test('the action reuses unchanged snapshots and refreshes changed relations
   assert.equal(changed.graph.renames, undefined);
   assert.match(changed.notices[0].en, /support_tickets\.missing/);
 });
+
+void test('detail comparisons use renamed field paths and typed enum values', () => {
+  const snapshot = (table: string, column: string) => ({
+    tables: [{ name: table, columns: [{ name: column }] }],
+    relations: [],
+  });
+  const changes = compareSnapshots(
+    snapshot('shop.sales', 'state'),
+    snapshot('shop.orders', 'status'),
+    [
+      { kind: 'table', from: 'shop.sales', to: 'shop.orders' },
+      { kind: 'column', from: 'shop.sales.state', to: 'shop.orders.status' },
+    ],
+    {
+      baseline: { 'shop.sales.state': { enum: [{ value: 0, description: 'Pending' }] } },
+      proposed: { 'shop.orders.status': { enum: [{ value: '0', description: 'Pending' }] } },
+    },
+  );
+  assert.deepEqual(changes.details.get('shop.orders.status'), {
+    kind: 'enum',
+    rows: [
+      { value: 0, description: 'Pending', change: 'removed' },
+      { value: '0', description: 'Pending', change: 'added' },
+    ],
+  });
+});
+
+void test('only comparable detail changes mark unchanged DDL, including boolean schemas', () => {
+  const columns = ['status', 'same', 'one_side', 'mixed', 'changed'].map((name) => ({ name }));
+  const snapshot = { tables: [{ name: 'orders', columns }], relations: [] };
+  const values = [
+    { value: 'NEW', description: 'New' },
+    { value: 'DONE', description: 'Done' },
+  ];
+  const changes = compareSnapshots(snapshot, snapshot, [], {
+    baseline: {
+      'orders.status': { enum: values },
+      'orders.same': { json: { schema: { type: 'string', maxLength: 32 } } },
+      'orders.mixed': { json: { example: '{}' } },
+      'orders.changed': { json: { schema: false, example: '{}' } },
+    },
+    proposed: {
+      'orders.status': { enum: [...values].reverse() },
+      'orders.same': { json: { schema: { maxLength: 32, type: 'string' } } },
+      'orders.one_side': { json: { schema: true } },
+      'orders.mixed': { json: { schema: { type: 'object' } } },
+      'orders.changed': { json: { schema: true, example: '{}' } },
+    },
+  });
+  assert.deepEqual(changes.tables, new Map([['orders', 'modified']]));
+  assert.deepEqual(changes.fields.get('orders'), new Map([['changed', 'modified']]));
+  assert.deepEqual(changes.details.get('orders.changed'), {
+    kind: 'json',
+    previous: { schema: false },
+  });
+});

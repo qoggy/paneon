@@ -28,6 +28,21 @@ import {
 import type { JsonSchemaLocation, JsonSchemaProps } from './types';
 
 type ViewerSchema = ComponentProps<typeof StoplightViewer>['schema'];
+
+// Stoplight places its 32px caret before the field name. Count the viewer's
+// existing 8px inset toward that space and align all siblings, even when collapsed.
+const viewerSpacing = `
+  .JsonSchemaViewer:has([role="button"].sl--ml-8) {
+    padding-inline-start: 24px;
+  }
+  /* At 360px wide or narrower (344px inside the insets), leave more room for required labels. */
+  @container (max-width: 344px) {
+    [data-test="schema-row"] .sl-flex-1.sl-h-px.sl-mx-3 {
+      margin-inline: 4px;
+    }
+  }
+`;
+
 type LocationTitle = { location: JsonSchemaLocation; text: string };
 type SchemaView = {
   key: number;
@@ -175,7 +190,7 @@ function SchemaViewContent<TRef>({
           <SchemaHeaderText {...title} annotationTarget={annotationTarget} />
         </div>
       )}
-      <div ref={container}>
+      <div ref={container} className="@container">
         {annotationTarget && (
           <RegisterSchemaText
             element={container}
@@ -231,7 +246,8 @@ export default function JsonSchemaRenderer<TRef = JsonValue>({
   const stack = navigation?.model === model ? navigation.stack : [initialView];
   const active = stack[stack.length - 1];
   const scopedStyles = useMemo(
-    () => `@scope (.paneon-json-schema) {${mosaicCss.replaceAll(':root', ':scope')}}`,
+    () =>
+      `@scope (.paneon-json-schema) {${mosaicCss.replaceAll(':root', ':scope')}${viewerSpacing}}`,
     [],
   );
   const themeCss = useMemo(
@@ -294,13 +310,12 @@ export default function JsonSchemaRenderer<TRef = JsonValue>({
     },
   }));
 
-  // Use the standard card inset plus the 32px gutter for Stoplight's expansion carets.
   return (
     <div
       ref={root}
       data-slot="json-schema"
       data-theme={theme}
-      className={cn('paneon-json-schema min-w-0 p-4 pl-12 text-sm', className)}
+      className={cn('paneon-json-schema min-w-0 p-2 text-sm', className)}
     >
       <style>{scopedStyles + themeCss}</style>
       {stack.length > 1 && (

@@ -66,9 +66,19 @@ export function SchemaReview<TRef = JsonValue>({
   ref,
 }: SchemaReviewProps<TRef>) {
   const { language, t } = useReviewLanguage();
+  // Column details stay in the browser. Updating them does not require parsing the DDL.
+  const { ddl, relations } = proposed;
+  const baselineDdl = baseline?.ddl;
+  const baselineRelations = baseline?.relations;
   const source = useMemo(
-    () => ({ dialect, proposed, baseline, renames }),
-    [dialect, proposed, baseline, renames],
+    () => ({
+      dialect,
+      proposed: { ddl, relations },
+      baseline:
+        baselineDdl === undefined ? undefined : { ddl: baselineDdl, relations: baselineRelations },
+      renames,
+    }),
+    [dialect, ddl, relations, baselineDdl, baselineRelations, renames],
   );
   const [result, setResult] = useState<{
     source: typeof source;
@@ -102,7 +112,7 @@ export function SchemaReview<TRef = JsonValue>({
       {current ? (
         <SchemaReviewWorkspace
           input={current.ok ? current.graph : emptyGraph}
-          source={source}
+          source={{ dialect, proposed, baseline }}
           notices={current.ok ? current.notices.map((notice) => notice[language]) : []}
           error={typeof error === 'string' ? error : error?.[language]}
           annotationTarget={annotationTarget}

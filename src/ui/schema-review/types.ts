@@ -14,7 +14,19 @@ export type SchemaRelationship = {
 export type SchemaSnapshot = {
   ddl: string;
   relations?: SchemaRelationship[];
+  /** Application-defined values keyed by table.column or schema.table.column. */
+  columns?: Record<string, ColumnDetail>;
 };
+
+export type ColumnDetail =
+  | { enum: Array<{ value: string | number; description: string }> }
+  | {
+      json: {
+        schema?: Record<string, unknown> | boolean;
+        /** JSON or JSONC source, including any explanatory comments. */
+        example?: string;
+      };
+    };
 
 export type SchemaRename = {
   kind: 'table' | 'column' | 'index';

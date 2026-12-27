@@ -65,14 +65,11 @@
   border-top: 1px solid var(--border);
 }
 
-.schema-review-overview {
+.schema-review-overview,
+.schema-review-inspector,
+.schema-review-review-ddl {
   min-width: 0;
-  padding: 24px clamp(16px, 2.5vw, 36px);
-}
-
-.schema-review-inspector {
-  min-width: 0;
-  padding: 24px clamp(16px, 2.3vw, 33px) 60px;
+  padding: 12px;
 }
 
 .schema-review-workspace[data-large-diagram]
@@ -140,11 +137,6 @@
   color: var(--muted-foreground);
 }
 
-.schema-review-review-ddl {
-  min-width: 0;
-  padding: 24px clamp(16px, 2.5vw, 36px);
-}
-
 .schema-review-review-ddl-code [data-slot='code-block-content'] {
   max-height: min(65dvh, 44rem);
 }
@@ -174,11 +166,64 @@
 }
 
 .schema-review-field-table:has(.schema-review-column-description) .schema-review-column-name {
-  width: 31%;
+  width: var(--schema-review-name-width, 31%);
 }
 
 .schema-review-column-description {
   width: 26%;
+}
+
+.schema-review-field-table[data-details] {
+  --schema-review-name-width: 28%;
+}
+
+.schema-review-field-table[data-details] .schema-review-column-description {
+  width: 29%;
+}
+
+.schema-review-workspace .schema-review-column-trigger {
+  float: right;
+  margin-left: 3px;
+  padding-inline: 4px;
+  gap: 2px;
+}
+
+.schema-review-field-table tr[data-expanded] {
+  background: var(--muted);
+}
+
+.schema-review-field-table tr[data-expanded] > td:first-child,
+.schema-review-column-detail > td {
+  box-shadow: inset 3px 0 var(--primary);
+}
+
+.schema-review-field-table .schema-review-column-detail > td {
+  padding: 8px 10px 10px;
+  background: var(--background);
+}
+
+.schema-review-field-table .schema-review-column-detail > td:has([data-schema-side]) {
+  padding-inline: 0;
+}
+
+.schema-review-column-detail > td:has([data-schema-side]) [data-slot='tabs'] > div:first-child {
+  padding-inline: 10px;
+}
+
+.schema-review-column-detail
+  [data-diff-source]:has([data-diff-scroll='unified'])
+  [data-diff-source-headers],
+.schema-review-column-detail [data-diff-hunk]:only-of-type > div:first-child {
+  display: none;
+}
+
+.schema-review-field-table tr:has(> td > .schema-review-column-trigger) > td {
+  vertical-align: middle;
+}
+
+.schema-review-field-table td:has(> .schema-review-column-trigger) {
+  padding-block: 3px;
+  line-height: 24px;
 }
 
 .schema-review-field-scroll[data-scroll] {
@@ -187,7 +232,9 @@
   scrollbar-gutter: stable;
 }
 
-.schema-review-field-scroll[data-scroll] > [data-slot='table-container'] {
+/* The page scrolls through inline details. Let embedded diff toolbars stick to it. */
+.schema-review-field-scroll[data-scroll] > [data-slot='table-container'],
+.schema-review-field-scroll > [data-slot='table-container']:has(> [data-details]) {
   overflow: visible;
 }
 
@@ -209,8 +256,14 @@
   white-space: normal;
 }
 
-.schema-review-field-table td {
+.schema-review-field-table td:where([data-slot='table-cell']) {
   padding-block: 0.375rem;
+}
+
+/* Keep table wrapping out of embedded schema trees and code diffs. */
+.schema-review-field-table
+  :where(tr:not(.schema-review-column-detail))
+  > td[data-slot='table-cell'] {
   overflow-wrap: anywhere;
 }
 
