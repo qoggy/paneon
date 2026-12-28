@@ -636,7 +636,7 @@ function DiffReviewPanel() {
 
 export default definePanel({
   id: 'diff-review',
-  requires: { paneon: '>=0.10.0 <0.11.0' },
+  requires: { paneon: '>=0.11.0 <0.12.0' },
   input: diffReviewParamsSchema,
   render: DiffReviewPanel,
 });

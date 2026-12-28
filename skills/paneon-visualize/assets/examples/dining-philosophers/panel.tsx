@@ -550,7 +550,7 @@ function DiningPhilosophersPanel() {
 }
 export default definePanel({
   id: 'dining-philosophers-explanation',
-  requires: { paneon: '>=0.10.0 <0.11.0' },
+  requires: { paneon: '>=0.11.0 <0.12.0' },
   input: z.object({}).strict(),
   render: DiningPhilosophersPanel,
 });
