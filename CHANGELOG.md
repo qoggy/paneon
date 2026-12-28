@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Reduce padding in `JsonSchema` and reserve space for expand buttons only when present. Narrow views leave more room for field types and required labels.
 - Reduce padding around `SchemaReview` diagrams, table details, and DDL to give content more room. Tables with field details now scroll with the page so long JSON examples and schemas can expand to their full height.
+- Git Review now refreshes uncommitted changes when you switch repositories. If the open file is still in the same group, its diff updates too.
 
 ## [0.10.1] - 2026-12-22
 

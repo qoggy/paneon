@@ -21,6 +21,11 @@ try {
   const button = (name) => frame.getByRole('button', { name, exact: true });
   const diff = frame.locator('[data-diff-source]');
   const ready = () => frame.locator('[data-file-scroll][aria-busy=false]').waitFor();
+  const switchRepository = async (name) => {
+    await button('仓库').click();
+    await frame.getByRole('button', { name: new RegExp(`^${name} · `) }).click();
+    await button('仓库').filter({ hasText: name }).waitFor();
+  };
   const assertCleared = async () => {
     await ready();
     assert.equal(await frame.getByText('读取失败', { exact: true }).count(), 0);
@@ -31,6 +36,19 @@ try {
   await frame
     .locator('[data-code-side="new"][data-line="2"]')
     .filter({ hasText: 'n = 4' })
+    .waitFor();
+
+  // Returning to a repository refreshes both the list and the open unstaged diff.
+  await switchRepository('server');
+  await button('未跟踪 · ? a.ts').waitFor();
+  await writeFile(join(f.repo, 'a.ts'), 'const changedWhileAway = true;\n');
+  await writeFile(join(f.repo, 'added.ts'), 'export const added = true;\n');
+  await switchRepository('web');
+  await ready();
+  assert.equal(await button('未跟踪 · ? added.ts').count(), 1);
+  await frame
+    .locator('[data-code-side="new"][data-line="1"]')
+    .filter({ hasText: 'changedWhileAway' })
     .waitFor();
 
   // A surviving selection still refreshes its contents.
@@ -54,6 +72,19 @@ try {
   await assertCleared();
   assert.ok((await frame.locator('[data-file-id]').count()) > 0);
   assert.equal(await button('已暂存 · M a.ts').count(), 0);
+
+  // Switching repositories in Compare must also invalidate the hidden Changes view.
+  await button('未跟踪 · ? added.ts').dblclick();
+  await diff.waitFor();
+  await switchRepository('server');
+  await button('未跟踪 · ? a.ts').waitFor();
+  await frame.getByRole('tab', { name: '分支/版本对比' }).click();
+  await git(f.repo, 'add', '--', 'added.ts');
+  await switchRepository('web');
+  await frame.getByRole('tab', { name: '未提交改动' }).click();
+  await assertCleared();
+  assert.equal(await button('未跟踪 · ? added.ts').count(), 0);
+  assert.equal(await button('已暂存 · A added.ts').count(), 1);
 
   // Browser reload reuses initialView.file even though that file is no longer changed.
   await page.reload();

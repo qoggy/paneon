@@ -80,6 +80,24 @@ type ViewState = {
   selectedFile?: string;
 };
 const keyOf = (request: GitRequest) => `${request.repositoryId}:${request.type}`;
+
+function refreshRequest(request: GitRequest, selected?: GitSnapshot): GitRequest {
+  const {
+    tip: _tip,
+    offset: _offset,
+    file: _file,
+    historyContext: _historyContext,
+    ...refresh
+  } = request;
+  if (!selected) return refresh;
+  const { source } = selected;
+  return {
+    ...refresh,
+    file: source.new?.path ?? source.old?.path,
+    ...(source.view.type === 'changes' ? { area: source.view.area } : {}),
+  };
+}
+
 function Review() {
   const { t, message } = useLocale();
   const toast = useToastManager();
@@ -448,6 +466,15 @@ function Review() {
     setCollapsed(true);
     setFileRead(undefined);
     activeKey.current = key;
+    if (repositoryId !== view.request.repositoryId) {
+      // Keep the file to reopen, but read the worktree afresh when Changes becomes visible.
+      const changesKey = `${repositoryId}:changes`;
+      const changes = views.current.get(changesKey);
+      if (changes?.listing) {
+        const selected = changes.selected ? snapshots.current.get(changes.selected) : undefined;
+        views.current.set(changesKey, { request: refreshRequest(changes.request, selected) });
+      }
+    }
     const saved = views.current.get(key);
     if (saved && (saved.listing || type === 'compare')) {
       setView(saved);
@@ -1060,24 +1087,7 @@ function Review() {
                             return;
                           }
                           if (request.type === 'compare') setRevisionRefresh((value) => value + 1);
-                          const {
-                            tip: _tip,
-                            offset: _offset,
-                            file: _file,
-                            historyContext: _historyContext,
-                            ...refresh
-                          } = request;
-                          void load({
-                            ...refresh,
-                            ...(selected && !oldSnapshot
-                              ? {
-                                  file: selected.source.new?.path ?? selected.source.old?.path,
-                                  ...(selected.source.view.type === 'changes'
-                                    ? { area: selected.source.view.area }
-                                    : {}),
-                                }
-                              : {}),
-                          });
+                          void load(refreshRequest(request, oldSnapshot ? undefined : selected));
                         }}
                       >
                         <RefreshCw aria-hidden="true" />
