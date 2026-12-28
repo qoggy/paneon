@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-28
+
 ### Added
 
 - Expand individual fields in `SchemaReview` to see stored enum values and their meanings, JSON schemas, or commented JSON examples. Keep multiple fields open to compare them and jump back to annotated details. Panel authors can provide these details through the optional `columns` property on each schema snapshot.
@@ -268,7 +270,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automatic source reload, restoration of stored pages on demand, limits on resident page resources, and cleanup of obsolete generated files.
 - Runnable explanation examples for dining philosophers and Sentinel's sliding window, plus a read-only GitHub pull request workspace using the local `gh` CLI.
 
-[unreleased]: https://github.com/qoggy/paneon/compare/v0.10.1...develop
+[unreleased]: https://github.com/qoggy/paneon/compare/v0.11.0...0.11.x
+[0.11.0]: https://github.com/qoggy/paneon/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/qoggy/paneon/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/qoggy/paneon/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/qoggy/paneon/compare/v0.8.0...v0.9.0
