@@ -62,6 +62,20 @@ try {
   assert.equal(await context.getAttribute('aria-pressed'), 'true');
   assert.equal(await context.getAttribute('data-variant'), 'secondary');
   assert.equal(await context.getAttribute('data-size'), 'icon-sm');
+  // Capture host writes without replacing the user's clipboard. Both sides share the same path.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => {
+      window.copied = text;
+    };
+  });
+  const original = Array.from(
+    { length: 90 },
+    (_, i) => `const line${i + 1} = "original ${i + 1}";\r\n`,
+  ).join('');
+  const modified = original.replace(/original (10|45|80)"/g, 'changed $1"');
+  await button('复制 旧版 全文').click();
+  await frame.getByText('已复制 旧版 全文', { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.copied), original);
   const layout = button('对比方式');
   await layout.focus();
   await layout.press('Enter');
@@ -108,6 +122,9 @@ try {
   );
   await selectDiffLayout(frame, '单列对比');
   assert.equal((await button('对比方式').innerText()).trim(), '单列对比');
+  await button('复制 新版 全文').press('Enter');
+  await frame.getByText('已复制 新版 全文', { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.copied), modified);
   await layout.focus();
   await layout.press('Enter');
   const split = frame.getByRole('menuitemradio', { name: '左右对比', exact: true });
@@ -131,11 +148,7 @@ try {
     await frame
       .locator('[data-code-side="new"]')
       .evaluateAll((elements) => elements.map((e) => e.textContent).join('')),
-    Array.from(
-      { length: 90 },
-      (_, i) =>
-        `const line${i + 1} = "${[10, 45, 80].includes(i + 1) ? 'changed' : 'original'} ${i + 1}";\r\n`,
-    ).join(''),
+    modified,
   );
   await selectDiffLayout(frame, '左右对比');
   assert.equal(await frame.locator('[data-diff-split]').count(), 1);
@@ -186,6 +199,11 @@ try {
   });
   assert.ok((await viewport.boundingBox()).width > 1000);
   await page.screenshot({ path: '/tmp/paneon-diff-toolbar-desktop.png', fullPage: true });
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('Clipboard denied for test'));
+  });
+  await button('复制 旧版 全文').click();
+  await frame.getByText('无法复制文本。', { exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     'PASS Diff toolbar: three hunks, pointer navigation and current locate, boundaries, modes and exact CRLF, preserved annotation, source reset, same/binary, optional 390px layout.',

@@ -9,7 +9,10 @@ import {
   useState,
 } from 'react';
 import type { Ref } from 'react';
+import { Copy } from 'lucide-react';
+import { useBrowserAction } from './browser-action-context';
 import { Button } from './button';
+import { toast } from './toast-manager';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 import { HighlightedCodeText } from './code-text';
 import { useCodeHighlighting } from './code-highlighting';
@@ -46,6 +49,53 @@ export type DiffViewHandle = {
   getRanges(location: DiffLocation): Range[];
 };
 export type DiffViewMode = 'auto' | 'unified' | 'side-by-side';
+
+function CopyDiffSource({ name, text }: { name: string; text: string }) {
+  const { t } = useUI();
+  const browserAction = useBrowserAction();
+  const [copying, setCopying] = useState(false);
+  const label = t('Copy full text of {name}', { name });
+
+  async function copy() {
+    setCopying(true);
+    try {
+      await browserAction({ kind: 'copy-text', text });
+      toast.add({
+        title: <span className="wrap-anywhere">{t('Copied full text of {name}', { name })}</span>,
+        type: 'success',
+        timeout: 2000,
+      });
+    } catch (error) {
+      console.error('Copy diff source failed.', error);
+      toast.add({ title: t('Unable to copy text.'), type: 'error' });
+    } finally {
+      setCopying(false);
+    }
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="-mr-1 ml-auto text-muted-foreground hover:text-foreground"
+            title=""
+            aria-label={label}
+            disabled={copying}
+            focusableWhenDisabled
+            onClick={() => void copy()}
+          >
+            <Copy className="size-3.5" />
+          </Button>
+        }
+      />
+      <TooltipContent className="wrap-anywhere">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 function sourceLanguage(path?: string) {
   const extension = path?.split('.').at(-1);
   return (
@@ -633,26 +683,30 @@ function StringDiffView<TRef>({
               gridTemplateColumns: columns,
             }}
           >
-            {sides.map((side) => (
-              <div
-                key={side}
-                data-diff-source-header={side}
-                className={`flex h-7 min-w-0 items-center gap-2 px-3 ${sides.length === 2 ? 'first:border-r' : ''}`}
-                title={[
-                  side === 'old' ? oldRevision : newRevision,
-                  side === 'old' ? oldPath : newPath,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              >
-                <span className="shrink-0 font-mono text-muted-foreground">
-                  {side === 'old' ? (oldRevision ?? '') : (newRevision ?? '')}
-                </span>
-                <span className="truncate">
-                  {side === 'old' ? (oldPath ?? '') : (newPath ?? '')}
-                </span>
-              </div>
-            ))}
+            {sides.map((side) => {
+              const old = side === 'old';
+              const path = old ? oldPath : newPath;
+              const revision = old ? oldRevision : newRevision;
+              const text = old ? model.oldText : model.newText;
+              const name =
+                path && oldPath !== newPath ? path : t(old ? 'old version' : 'new version');
+              return (
+                <div
+                  key={side}
+                  data-diff-source-header={side}
+                  className={`flex h-7 min-w-0 items-center gap-2 px-3 ${sides.length === 2 ? 'first:border-r' : ''}`}
+                  title={[revision, path].filter(Boolean).join(' · ')}
+                >
+                  <span
+                    className={`truncate font-mono text-muted-foreground ${path ? 'max-w-1/2 shrink-0' : ''}`}
+                  >
+                    {revision}
+                  </span>
+                  <span className="truncate">{path}</span>
+                  {text && <CopyDiffSource name={name} text={text} />}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

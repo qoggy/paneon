@@ -79,6 +79,13 @@ try {
   const search = frame.getByRole('textbox', { name: '搜索文件', exact: true });
   const fileToolbar = frame.getByRole('toolbar', { name: '文件操作', exact: true });
   const paths = frame.locator('[data-diff-source-headers]');
+  assert.equal(await paths.getByRole('button').count(), 2);
+  await button('复制 proposed.ts 全文').hover();
+  await frame
+    .locator('[data-slot="tooltip-content"]')
+    .filter({ hasText: '复制 proposed.ts 全文' })
+    .waitFor();
+  await page.mouse.move(0, 0);
   const viewport = frame.locator('[data-diff-viewport]');
   assert.equal(await button('自动换行').getAttribute('aria-pressed'), 'true');
   const toolbarBox = await fileToolbar.boundingBox();
@@ -130,6 +137,8 @@ try {
   await selectDiffLayout(frame, '左右对比');
   await button('added.ts').dblclick();
   await newLine.filter({ hasText: 'added = true' }).waitFor();
+  assert.equal(await paths.getByRole('button').count(), 1);
+  assert.ok(await button('复制 added.ts 全文').isVisible());
   assert.equal((await button('对比方式').innerText()).trim(), '左右对比');
   assert.equal(await frame.locator('[data-diff-column-layout]').count(), 0);
   await selectDiffLayout(frame, '自动');
@@ -162,6 +171,16 @@ try {
 
   await annotations.locate(1);
   await newLine.filter({ hasText: 'value = 2;' }).waitFor();
+  // The annotated snapshot is now different from the file on disk.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => {
+      window.copied = text;
+    };
+  });
+  await button('复制 proposed.ts 全文').click();
+  await frame.getByText('已复制 proposed.ts 全文', { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.copied), 'export const value = 2;\n');
+  await page.evaluate(() => Reflect.deleteProperty(navigator.clipboard, 'writeText'));
   await frame.locator('[data-tree-item="file:0"][data-comparison-status="M"]').waitFor();
   await refresh.click();
   await newLine.filter({ hasText: 'value = 3' }).waitFor();
@@ -273,18 +292,27 @@ try {
   }
 
   // Submitting a short annotation must not send the preserved full files back to the server.
+  const longPath = 'review-'.repeat(20) + 'original.txt';
   await Promise.all([
-    writeFile(join(root, 'large-old.txt'), 'old head\n' + 'x'.repeat(140000)),
+    writeFile(join(root, longPath), 'old head\n' + 'x'.repeat(140000)),
     writeFile(join(root, 'large-new.txt'), 'new head\n' + 'x'.repeat(140000)),
   ]);
   const large = await service.runtime.run(
     join(skill, 'assets/panels/diff-review/panel.tsx'),
     root,
-    { files: [{ oldPath: 'large-old.txt', newPath: 'large-new.txt' }] },
+    { files: [{ oldPath: longPath, newPath: 'large-new.txt' }] },
     false,
   );
   await page.goto(`http://127.0.0.1:${service.descriptor.port}/panels/${large.instanceId}`);
   await newLine.filter({ hasText: 'new head' }).waitFor();
+  await frame.locator('[data-diff-divider]').press('Home');
+  const oldHeader = paths.locator('[data-diff-source-header="old"]');
+  assert.equal(await oldHeader.getAttribute('title'), longPath);
+  const header = await oldHeader.boundingBox();
+  const copy = await button(`复制 ${longPath} 全文`).boundingBox();
+  const inset = header.x + header.width - (copy.x + copy.width);
+  assert.ok(copy.width === 24 && inset >= 0 && inset <= 12, 'Copy stays at the right edge');
+  assert.equal(header.height, 28);
   await selectAnnotationText(frame, '[data-code-side="new"][data-line="1"]', 0, 3);
   await annotations.write('Short feedback on a large file');
   await annotations.save();
