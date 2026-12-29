@@ -603,7 +603,9 @@ export function AnnotationMenu() {
   const picker = useElementAnnotationPicker();
   const setFloatingElements = useContext(AnnotationFloatingContext)?.setElements;
   const { allowEmptySubmit = false, onRequestEdit } = store.configuration ?? {};
-  const empty = feedback.value.annotations.length === 0;
+  const count = feedback.value.annotations.length;
+  const directoryLabel = `${t('Annotations')} (${count})`;
+  const empty = count === 0;
   const blocked = disabled || feedback.submitting;
   const [menuOpen, setMenuOpen] = useState(false);
   const [position, setPosition] = useState<LauncherPosition | null>(null);
@@ -629,7 +631,7 @@ export function AnnotationMenu() {
   const suppressHover = useRef(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pinned = useRef(false);
-  const hoverOpened = useRef(false);
+  const [hoverOpened, setHoverOpened] = useState(false);
   const content = useRef<HTMLDivElement>(null);
   const contentRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -724,6 +726,7 @@ export function AnnotationMenu() {
               ref={menuTrigger}
               type="button"
               variant="outline"
+              aria-label={directoryLabel}
               className={cn(
                 'touch-none rounded-l-none rounded-r-full border-0 bg-popover text-popover-foreground shadow-none select-none dark:bg-popover',
                 dragging ? 'cursor-grabbing' : 'cursor-grab',
@@ -776,7 +779,7 @@ export function AnnotationMenu() {
                 if (event.buttons !== 0 || drag.current || suppressHover.current) return;
                 cancelClose();
                 if (menuOpen) return;
-                hoverOpened.current = true;
+                setHoverOpened(true);
                 setMenuOpen(true);
               }}
               onMouseLeave={() => {
@@ -795,12 +798,13 @@ export function AnnotationMenu() {
                 if (pinned.current) close();
                 else {
                   pinned.current = true;
-                  hoverOpened.current = false;
+                  setHoverOpened(false);
                   setMenuOpen(true);
                 }
               }}
             >
-              {t('Annotations')} ({feedback.value.annotations.length})
+              <MessageSquareText aria-hidden="true" />
+              {count}
               <ChevronUp aria-hidden="true" />
             </Button>
           }
@@ -815,16 +819,18 @@ export function AnnotationMenu() {
           collisionPadding={16}
           className={cn(
             'flex max-h-[min(32rem,var(--available-height))] w-[28rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden p-0',
-            empty && 'w-[21rem]',
+            empty && 'w-[21rem] gap-0',
           )}
           data-annotation-controls=""
           aria-label={t('批注目录')}
           onMouseEnter={cancelClose}
           onMouseLeave={scheduleClose}
-          initialFocus={() => !hoverOpened.current}
+          initialFocus={!hoverOpened}
+          finalFocus={!hoverOpened}
         >
+          <h2 className="shrink-0 border-b px-4 py-2 text-sm font-medium">{directoryLabel}</h2>
           {empty && (
-            <Empty className="flex-none flex-row items-start justify-start gap-3 rounded-none p-4 text-left text-wrap">
+            <Empty className="flex-none flex-row items-start justify-start gap-3 rounded-none px-4 py-2 text-left text-wrap">
               <EmptyMedia variant="icon" className="mb-0 text-muted-foreground">
                 <MessageSquareText aria-hidden="true" />
               </EmptyMedia>

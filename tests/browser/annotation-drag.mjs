@@ -77,6 +77,12 @@ try {
   await directory.waitFor();
   await page.mouse.move(0, 0);
   await directory.waitFor({ state: 'hidden' });
+  await settle();
+  assert.equal(
+    await trigger.evaluate((node) => node.matches(':focus')),
+    false,
+    'Hover does not steal focus',
+  );
   await trigger.click();
   await directory.waitFor();
   await trigger.click();
@@ -86,6 +92,7 @@ try {
   await directory.waitFor();
   await page.keyboard.press('Escape');
   await directory.waitFor({ state: 'hidden' });
+  await trigger.and(frame.locator(':focus')).waitFor();
 
   await move(2, 1);
   await directory.waitFor();

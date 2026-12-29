@@ -118,13 +118,16 @@ try {
     const menu = frame.getByRole('dialog', {
       name: language === 'en' ? 'Annotation directory' : '批注目录',
     });
-    const menuTrigger = frame.getByRole('button', {
-      name: language === 'en' ? 'Annotations (0)' : '批注 (0)',
-      exact: true,
-    });
+    const directoryLabel = (count) => `${language === 'en' ? 'Annotations' : '批注'} (${count})`;
+    const menuTrigger = button(directoryLabel(0));
+    assert.equal(await menuTrigger.innerText(), '0');
+    assert.equal(await menuTrigger.locator('svg.lucide-message-square-text').count(), 1);
+    const launcherBox = await frame.locator('[data-annotation-launcher]').boundingBox();
+    assert.ok(launcherBox.width < 120, `Compact launcher width: ${launcherBox.width}`);
     assert.equal(await button(t.submit).isVisible(), false);
     await menuTrigger.hover();
     await menu.waitFor();
+    await menu.getByRole('heading', { name: directoryLabel(0), exact: true }).waitFor();
     assert.equal(await button(t.submit).count(), 0);
     await menu.locator('[data-slot="empty"]').waitFor();
     assert.equal(
@@ -199,10 +202,8 @@ try {
       quote: 'Shared annotation target',
     });
     assert.equal((await events()).events.length, 0);
-    const directoryButton = frame.getByRole('button', {
-      name: language === 'en' ? 'Annotations (1)' : '批注 (1)',
-      exact: true,
-    });
+    const directoryButton = button(directoryLabel(1));
+    assert.equal(await directoryButton.innerText(), '1');
     const directory = frame.getByLabel(language === 'en' ? 'Annotation directory' : '批注目录', {
       exact: true,
     });
@@ -210,6 +211,7 @@ try {
       .locator(`[data-annotation-marker="${paragraph.id}"]`)
       .getAttribute('data-annotation-number');
     await directoryButton.click();
+    await directory.getByRole('heading', { name: directoryLabel(1), exact: true }).waitFor();
     const item = directory.locator(`[data-annotation-id="${paragraph.id}"]`);
     assert.ok((await item.textContent()).includes('Shared annotation target'));
     assert.ok((await item.textContent()).includes('whole paragraph'));

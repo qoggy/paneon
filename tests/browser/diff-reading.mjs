@@ -1,7 +1,7 @@
 import { selectDiffLayout } from './diff-toolbar-tools.mjs';
 import { SKILL_ROOT } from '../skill-paths.ts';
 import { readPanelFixture } from '../panel-fixture.ts';
-import { selectDiffLines } from './annotation-tools.mjs';
+import { annotationTools, selectDiffLines } from './annotation-tools.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, cp, writeFile, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -213,41 +213,7 @@ try {
   await button('定位当前差异').click();
 
   await selectDiffLines(frame, 'new', 290);
-  // Own the handful of real UI actions here so this regression is independently
-  // runnable before or after the parallel annotation terminology migration.
-  const input = frame.getByLabel(/^(?:批注|评论)内容$/);
-  const catalogButton = frame.getByRole('button', { name: /^(?:批注|评论) \(\d+\)$/ });
-  const annotations = {
-    async count() {
-      return (await catalogButton.count())
-        ? Number((await catalogButton.textContent()).match(/\((\d+)\)/)[1])
-        : 0;
-    },
-    async write(value) {
-      if (!(await input.isVisible()))
-        await frame.getByRole('button', { name: /^(?:批注|评论)$/ }).click();
-      await input.fill(value);
-    },
-    async save() {
-      await button('保存').click();
-    },
-    async edit(number) {
-      if ((await catalogButton.getAttribute('aria-expanded')) !== 'true')
-        await catalogButton.press('Enter');
-      await frame.getByLabel(/^(?:批注|评论)目录$/).waitFor({ state: 'visible' });
-      await frame
-        .getByRole('button', { name: new RegExp(`^编辑(?:批注|评论) ${number}$`) })
-        .click();
-      await input.click();
-      await frame.getByLabel(/^(?:批注|评论)目录$/).waitFor({ state: 'hidden' });
-    },
-    async text(number) {
-      await this.edit(number);
-      const value = await input.inputValue();
-      await input.press('Escape');
-      return value;
-    },
-  };
+  const annotations = annotationTools(frame, page);
   await annotations.write('Exact line after resize');
   await annotations.save();
   assert.equal(await annotations.count(), 1);
@@ -278,7 +244,7 @@ try {
   await page.mouse.up();
   await button('上一个差异').click();
   await annotations.edit(1);
-  await input.press('Escape');
+  await frame.getByLabel('批注内容', { exact: true }).press('Escape');
   await button('定位当前差异').click();
   await content.evaluate(() => document.getSelection()?.removeAllRanges());
   await mkdir(evidence, { recursive: true });

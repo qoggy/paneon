@@ -311,7 +311,9 @@ export function annotationTools(frame, page) {
   return {
     async count() {
       if (!(await catalogButton.count())) return 0;
-      return Number((await catalogButton.textContent()).match(/\((\d+)\)/)[1]);
+      const count = await catalogButton.innerText();
+      assert.match(count, /^\d+$/, 'The annotation launcher displays a numeric count');
+      return Number(count);
     },
     async write(value) {
       const input = frame.getByLabel('批注内容', { exact: true });
