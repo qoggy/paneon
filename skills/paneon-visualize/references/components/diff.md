@@ -28,7 +28,7 @@ interface DiffViewProps<TRef> {
   newPath?: string;
   oldRevision?: string;
   newRevision?: string;
-  defaultWrap?: boolean; // default false: initial word wrapping; users can toggle it
+  defaultWrap?: boolean; // default true, users can toggle word wrapping
   defaultMode?: DiffViewMode; // default 'auto'; read when the view mounts
   onModeChange?: (mode: DiffViewMode) => void; // user selects a different layout menu option
   defaultExpanded?: boolean; // default true: full file; false starts with changed hunks only
@@ -51,7 +51,9 @@ type DiffLocation =
   | { kind: 'file' };
 ```
 
-Word wrapping defaults to off; its initial-value lifecycle follows CodeBlock: `defaultWrap` is read only on mount, and later prop or source changes do not overwrite the user's current choice. The toolbar toggles both sides together, including unified and single-sided views. Wrapped visual lines retain their original logical line numbers and annotation coordinates. Set `defaultWrap={true}` to start with wrapping; otherwise source lines scroll horizontally; scrolling affects the source content rather than the toolbar. Diff Review and Git Review inherit the same default without extra panel parameters.
+Providing any path or revision displays the source headers. In Paneon 0.11.1 and later, each nonempty side has a button in its header that copies the full text of that version, including hidden unchanged lines.
+
+Word wrapping is on by default in `DiffView`, Diff Review and Git Review. Set `defaultWrap={false}` to start with horizontal scrolling. As with CodeBlock, `defaultWrap` is read only on mount. Later prop or source changes preserve the user's choice. The toolbar toggles wrapping for both sides together, including unified and single-sided views. Wrapped lines retain their original logical line numbers and annotation coordinates. Horizontal scrolling moves only the source content and keeps the toolbar in place.
 
 In Auto, a contiguous edit containing both removed and added lines opens side by side. If every edit only adds or only removes lines, the view opens unified, even when the file has both kinds in separate edits. Identical texts open side by side. Whole-file additions and deletions display at full width.
 
